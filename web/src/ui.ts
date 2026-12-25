@@ -134,16 +134,20 @@ export function bounce() {
   readout();
 }
 
-let hold = 0;
+const HOLD_DELAY = 400; // ms before holding starts to repeat, so an ordinary click is one bounce
+let hold = 0; // the running timer, or 0 when nothing is held
 const down = () => {
   if (hold) return;
   $("bounce").classList.add("on");
   bounce();
-  hold = window.setInterval(bounce, 1000 / CPS);
+  hold = window.setTimeout(() => {
+    bounce();
+    hold = window.setInterval(bounce, 1000 / CPS);
+  }, HOLD_DELAY);
 };
 const up = () => {
   if (!hold) return;
-  clearInterval(hold);
+  clearTimeout(hold); // also stops an interval
   hold = 0;
   $("bounce").classList.remove("on");
   save();
@@ -158,7 +162,7 @@ $("bounce").addEventListener("pointerdown", (e) => {
 });
 for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) $("bounce").addEventListener(t, up);
 $("bounce").addEventListener("contextmenu", (e) => e.preventDefault());
-// Enter or Space on the focused button arrives as a click with no pointer
+// Enter on the focused button, or a screen reader, arrives as a click with no pointer
 $("bounce").addEventListener("click", (e) => {
   if (e.detail === 0 && !hold) {
     bounce();
@@ -166,12 +170,17 @@ $("bounce").addEventListener("click", (e) => {
   }
 });
 addEventListener("keydown", (e) => {
-  if (e.code !== "Space" || S.mode !== "bounce" || $<HTMLDialogElement>("dlg").open || /^(BUTTON|A)$/.test((e.target as Element).tagName)) return;
+  if (e.code !== "Space" || S.mode !== "bounce" || $<HTMLDialogElement>("dlg").open) return;
+  // Space still presses the other buttons and links when they have focus
+  const on = e.target as Element;
+  if (on !== $("bounce") && /^(BUTTON|A)$/.test(on.tagName)) return;
   e.preventDefault();
   if (!e.repeat) down();
 });
 addEventListener("keyup", (e) => {
-  if (e.code === "Space") up();
+  if (e.code !== "Space") return;
+  if (e.target === $("bounce")) e.preventDefault(); // or some browsers add a click, and a second bounce
+  up();
 });
 addEventListener("blur", up);
 
