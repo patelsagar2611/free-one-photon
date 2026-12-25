@@ -9,12 +9,13 @@ export type Orbit = { y: number; p: number; d: number; min: number; max: number;
 
 export const orbits: Record<"photon" | "sun" | "ride" | "earth", Orbit> = {
   photon: { y: 0.5, p: 0.28, d: 6.4, min: 3.6, max: 10, k: 0.05 },
-  sun: { y: 0.785, p: 0.5, d: 4.1, min: 2.3, max: 9, k: 0.035 },
+  sun: { y: 0.785, p: 0.35, d: 3.9, min: 1.6, max: 9, k: 0 },
   ride: { y: Math.PI, p: 0.1, d: 6, min: 1.5, max: 14, k: 0 },
   earth: { y: 0, p: 0, d: 1, min: 1, max: 1, k: 0 },
 };
 
-export const orbit = () => orbits[S.mode === "skip" ? "sun" : S.mode === "ride" ? "ride" : S.view];
+const LOOK = { intro: "photon", round: "sun", escape: "sun", ride: "ride", end: "earth" } as const;
+export const orbit = () => orbits[LOOK[S.mode]];
 
 let touched = 0;
 let pinch = 0;
@@ -68,8 +69,16 @@ if (R) {
 }
 
 /** Turns slowly by itself when left alone. */
-export function drift(o: Orbit, t: number, dt: number) {
-  if (o.k && !calm && idle(2500)) o.y += o === orbits.sun ? 0.09 * Math.cos(t * 0.22) * dt : o.k * dt;
+export function drift(o: Orbit, dt: number) {
+  if (o.k && !calm && idle(2500)) o.y += o.k * dt;
+}
+
+/** How far the picture is moved now, as a share of the window. */
+export const frame = { shift: 0, side: 0 };
+export function setFrame(shift: number, side: number) {
+  frame.shift = shift;
+  frame.side = side;
+  cam.setViewOffset(win.w, win.h, -win.w * side, win.h * shift, win.w, win.h);
 }
 
 /** Points the camera at a target. shift and side move the picture to leave room for the words. */
@@ -81,20 +90,19 @@ export function aim(o: Orbit, target: Vector3, fit: number, shift: number, side 
     target.z + d * Math.cos(o.p) * Math.cos(o.y),
   );
   cam.lookAt(target);
-  cam.setViewOffset(win.w, win.h, win.w > 640 ? -win.w * side : 0, win.h * shift, win.w, win.h);
+  setFrame(shift, win.w > 640 ? side : 0);
   cam.updateMatrixWorld();
 }
 
-/** Puts the camera at its starting angle when the film or the ride begins. */
+/** How far to the side of the photon we look back at the Sun. Less on narrow screens, or the Sun is out of view. */
+export const lookBack = () => (win.w < 640 ? 0.17 : 0.32);
+
+/** Puts the camera at its starting angle when a scene begins. */
 export function resetView() {
   if (S.mode === "ride") {
-    orbits.ride.y = Math.PI - 0.32;
+    orbits.ride.y = Math.PI - lookBack();
     orbits.ride.p = 0.13;
-    touched = 0;
   }
-  if (S.mode === "skip") {
-    orbits.sun.y = 0.785;
-    orbits.sun.p = 0.5;
-    touched = 0;
-  }
+  if (S.mode === "round") orbits.sun.p = 0.35;
+  touched = -1e9;
 }

@@ -1,5 +1,4 @@
 // The view from Earth: Sun, clouds, hills and water.
-import { S } from "../state";
 import { NOISE, cam, quad } from "./gl";
 import type { WebGLRenderer } from "three";
 
@@ -27,7 +26,10 @@ const sky = quad(
   skyU,
 );
 
+/** Starts the arrival again, without the beam. */
+export const resetSky = () => (skyU.uBeam.value = 0);
+
 export function drawSky(R: WebGLRenderer, dt: number) {
-  skyU.uBeam.value += ((S.mode === "end" ? 1 : 0) - skyU.uBeam.value) * (1 - Math.exp(-dt * 1.5));
+  skyU.uBeam.value += (1 - skyU.uBeam.value) * (1 - Math.exp(-dt * 1.5));
   R.render(sky, cam);
 }

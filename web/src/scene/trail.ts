@@ -9,8 +9,23 @@ export class Trail {
   private readonly g: T.InstancedBufferGeometry;
   private readonly b: T.InstancedInterleavedBuffer;
 
-  /** max: most segments. px: thickness. Then the colours: newest end, oldest end, outline. */
-  constructor(private readonly max: number, px: number, newest: string, oldest: string, rim: string) {
+  private readonly fade = { value: 1 };
+  private readonly mid = { value: 0 };
+
+  /** 0 hides the line, 1 shows it. */
+  set alpha(v: number) {
+    this.fade.value = v;
+  }
+  /** For a line with depth: how far the camera is from its middle. Nearer parts are brighter. */
+  set middle(v: number) {
+    this.mid.value = v;
+  }
+
+  /**
+   * max: most segments. px: thickness. Then the colours: newest end, oldest end, outline.
+   * deep: for a long tangle. Older and more distant parts sink into the old colour, and lose their outline.
+   */
+  constructor(private readonly max: number, px: number, newest: string, oldest: string, rim: string, deep = false) {
     this.a = new Float32Array(max * 7);
     const g = (this.g = new T.InstancedBufferGeometry());
     g.setAttribute("position", new T.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
@@ -29,21 +44,25 @@ export class Trail {
           depthWrite: false,
           uniforms: {
             uEdge: { value: edge },
+            uDeep: { value: deep ? 1 : 0 },
+            uA: this.fade,
+            uMid: this.mid,
             uRes: U.uRes,
             uPx: { value: px },
             uN: { value: new T.Color(newest) },
             uO: { value: new T.Color(oldest) },
             uE: { value: new T.Color(rim) },
           },
-          vertexShader: `attribute vec3 A,B;attribute float G;uniform vec2 uRes;uniform float uPx;varying vec2 vP;varying float vL,vG,vW;
+          vertexShader: `attribute vec3 A,B;attribute float G;uniform vec2 uRes;uniform float uPx,uDeep,uMid;varying vec2 vP;varying float vL,vG,vW,vD;
       void main(){vec4 a=projectionMatrix*modelViewMatrix*vec4(A,1.),b=projectionMatrix*modelViewMatrix*vec4(B,1.);
        if(a.w<.02||b.w<.02){gl_Position=vec4(9.,9.,9.,1.);return;}
        vec3 na=a.xyz/a.w,nb=b.xyz/b.w;vec2 pa=na.xy*uRes*.5,pb=nb.xy*uRes*.5,d=pb-pa;float L=length(d);d=L>.01?d/L:vec2(1.,0.);
-       float w=uPx*mix(.62,1.,G);float pad=w+1.5;float x=mix(-pad,L+pad,position.x);float y=position.y*pad;
+       float w=uPx*mix(.62,1.,G);vD=1.;if(uDeep>.5){vD=clamp(.5-(a.w-uMid)*.5,0.,1.);w=uPx*mix(.38,1.,pow(G,3.))*mix(.7,1.15,vD);}float pad=w+1.5;float x=mix(-pad,L+pad,position.x);float y=position.y*pad;
        vec2 s=pa+d*x+vec2(-d.y,d.x)*y;vP=vec2(x,y);vL=L;vG=G;vW=w;gl_Position=vec4(s/uRes*2.,mix(na.z,nb.z,position.x),1.);}`,
-          fragmentShader: `uniform float uEdge;uniform vec3 uN,uO,uE;varying vec2 vP;varying float vL,vG,vW;
+          fragmentShader: `uniform float uEdge,uDeep,uA;uniform vec3 uN,uO,uE;varying vec2 vP;varying float vL,vG,vW,vD;
       void main(){float d=length(vP-vec2(clamp(vP.x,0.,vL),0.));float w=uEdge>.5?vW:vW*.6;float a=smoothstep(w+.6,w-.6,d);if(a<.01)discard;
-       gl_FragColor=vec4(uEdge>.5?uE:mix(uO,uN,smoothstep(0.,1.,vG)),a);}`,
+       if(uDeep>.5){vec3 c=mix(uO,uN,smoothstep(0.,.8,vG));if(uEdge>.5)c=mix(vec3(.98,.55,.3),uE,vG*vG);gl_FragColor=vec4(c,a*uA);return;}
+       gl_FragColor=vec4(uEdge>.5?uE:mix(uO,uN,smoothstep(0.,1.,vG)),a*uA);}`,
         }),
       );
     const outline = layer(1), line = layer(0);

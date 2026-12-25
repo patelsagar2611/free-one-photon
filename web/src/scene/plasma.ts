@@ -1,6 +1,6 @@
 // The hot gas behind the photon. Drawn small, then stretched to fill the screen.
 import * as T from "three";
-import { NOISE, quad } from "./gl";
+import { NOISE, cam, quad } from "./gl";
 
 export const small = new T.WebGLRenderTarget(4, 4);
 
@@ -11,7 +11,7 @@ export const plasmaU = {
   uKick: { value: 0 },
 };
 
-export const plasma = quad(
+const plasma = quad(
   NOISE +
     `varying vec2 vUv;uniform float uT,uAsp,uKick;uniform mat3 uR;uniform vec3 uOff;
   void main(){vec2 q=(vUv-.5)*2.;vec3 d=uR*normalize(vec3(q.x*uAsp*.42,q.y*.42,-1.));
@@ -23,6 +23,21 @@ export const plasma = quad(
   plasmaU,
 );
 
-export const stretch = quad("varying vec2 vUv;uniform sampler2D uM;void main(){gl_FragColor=texture2D(uM,vUv);}", {
-  uM: { value: small.texture },
-});
+/** The gas as a picture, to be painted onto something. */
+export const gasPicture = { value: small.texture };
+const stretch = quad("varying vec2 vUv;uniform sampler2D uM;void main(){gl_FragColor=texture2D(uM,vUv);}", { uM: gasPicture });
+
+/** Makes the picture of the gas, seen the way the camera is looking. */
+export function paintGas(R: T.WebGLRenderer) {
+  plasmaU.uR.value.setFromMatrix4(cam.matrixWorld);
+  R.setRenderTarget(small);
+  R.clear();
+  R.render(plasma, cam);
+  R.setRenderTarget(null);
+}
+
+/** Fills the whole screen with gas. */
+export function drawGas(R: T.WebGLRenderer) {
+  paintGas(R);
+  R.render(stretch, cam);
+}

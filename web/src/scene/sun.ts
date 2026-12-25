@@ -1,14 +1,20 @@
-// View 2: the whole Sun, cut open, with one invented way out inside the cut.
+// The whole Sun, see-through, with the photon's real path glowing inside.
 import * as T from "three";
 import { gauss } from "@free-one-photon/shared/physics";
-import { S, type Point } from "../state";
+import { calm } from "../dom";
+import { follow as watch, near, resetNear } from "../near";
+import { S, roundQueue, saved, type Point } from "../state";
 import { aim, type Orbit } from "./camera";
+import { drawParticles, preparePicture } from "./beside";
+import { distance, follow, gas, resetFollow, target } from "./follow";
 import { NOISE, U, cam, win } from "./gl";
 import { pin } from "./labels";
-import { halo, photon, place } from "./sprites";
+import { gasPicture } from "./plasma";
+import { dots, halo, photon, place, raw } from "./sprites";
 import { Trail } from "./trail";
 
-const scene = new T.Scene();
+/** The Sun from outside, and what is drawn over everything: the path and the photon. */
+const scene = new T.Scene(), over = new T.Scene();
 
 /** Stars all around, half of them gathered into a band like the Milky Way. */
 export const stars = (() => {
@@ -37,102 +43,228 @@ export const stars = (() => {
   return m;
 })();
 
-/** The Sun's surface. cut = 1 removes one eighth of it, so you can see inside. */
-export const sunMat = (cut: 0 | 1) =>
-  new T.ShaderMaterial({
-    uniforms: { ...U, uCut: { value: cut } },
-    vertexShader: "varying vec3 vO,vN,vV;void main(){vO=position;vec4 v=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-v.xyz);gl_Position=projectionMatrix*v;}",
-    fragmentShader:
-      NOISE +
-      `varying vec3 vO,vN,vV;uniform float uT,uCut;void main(){vec3 o=normalize(vO);if(uCut>.5&&o.x>0.&&o.y>0.&&o.z>0.)discard;
-    float g=fbm(o*15.+vec3(0,uT*.09,0));float b=fbm(o*3.2-uT*.02);float f=1.-abs(2.*fbm(o*6.+b*2.+uT*.03)-1.);float m=max(0.,dot(normalize(vN),normalize(vV)));
+const surfaceVS = "varying vec3 vO,vN,vV;void main(){vO=position;vec4 v=modelViewMatrix*vec4(position,1.);vN=normalize(normalMatrix*normal);vV=normalize(-v.xyz);gl_Position=projectionMatrix*v;}";
+
+/** The colour of the Sun's surface at o. m is 1 where it faces you and 0 at the edge. */
+const SURFACE =
+  NOISE +
+  `varying vec3 vO,vN,vV;uniform float uT;vec3 surface(vec3 o,float m,float t){
+    float lat=abs(o.y);o+=vec3(0.,3.1,7.3); // off centre, or the pattern mirrors itself and grows a face
+    float g=fbm(o*15.+vec3(0,t*.09,0));float b=fbm(o*3.2-t*.02);float f=1.-abs(2.*fbm(o*6.+b*2.+t*.03)-1.);
     float h=g*.62+b*.45+pow(f,8.)*.35;vec3 c=mix(vec3(.72,.13,.03),vec3(.98,.42,.07),smoothstep(.3,.56,h));c=mix(c,vec3(1.,.76,.3),smoothstep(.54,.86,h));
-    float spot=smoothstep(.74,.8,vn(o*4.2+9.))*smoothstep(.75,.35,abs(o.y));c=mix(c,vec3(.32,.05,.03),spot*.8);
-    c*=mix(.5,1.08,pow(m,.55));c+=vec3(1.,.4,.1)*pow(1.-m,4.)*.55;gl_FragColor=vec4(c,1.);}`,
-  });
+    float spot=smoothstep(.74,.8,vn(o*4.2+9.))*smoothstep(.75,.35,lat);c=mix(c,vec3(.32,.05,.03),spot*.8);
+    c*=mix(.5,1.08,pow(m,.55));c+=vec3(1.,.4,.1)*pow(1.-m,4.)*.55;return c;}`;
 
 export const ball = new T.SphereGeometry(1, 128, 96);
-const sun = new T.Group();
-sun.add(new T.Mesh(ball, sunMat(1)));
 
-/** The three flat faces of the cut: core, radiative zone and convective zone. */
-const face = new T.ShaderMaterial({
-  uniforms: U,
-  side: T.DoubleSide,
-  vertexShader: "varying vec3 vO;void main(){vO=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-  fragmentShader:
-    NOISE +
-    `varying vec3 vO;uniform float uT;void main(){float r=length(vO);vec3 n=vO/max(r,.001);
-    vec3 core=mix(vec3(1.,.99,.9),vec3(1.,.88,.45),smoothstep(0.,.25,r+(vn(vO*26.+uT*.4)-.5)*.05));
-    float gr=vn(vO*70.+uT*.3)*.5+vn(vO*34.-uT*.2)*.5;vec3 rad=mix(vec3(1.,.74,.22),vec3(.98,.44,.08),smoothstep(.25,.7,r));rad*=.9+.2*gr;
-    vec3 q=vO*7.;float w=fbm(q+vec3(uT*.12));float cell=fbm(q*1.5+w*3.+n*uT*.12);vec3 con=mix(vec3(.62,.1,.03),vec3(1.,.47,.1),smoothstep(.34,.66,cell));
-    vec3 c=mix(core,rad,smoothstep(.235,.262,r));c=mix(c,con,smoothstep(.69,.712,r));
-    c=mix(c,vec3(.45,.05,.02),(smoothstep(.006,0.,abs(r-.25))+smoothstep(.006,0.,abs(r-.7)))*.4);c=mix(c,vec3(1.,.8,.4),smoothstep(.975,1.,r));gl_FragColor=vec4(c,1.);}`,
-});
-for (const [x, y, z] of [[0, 0, 0], [0, -Math.PI / 2, 0], [Math.PI / 2, 0, 0]]) {
-  const m = new T.Mesh(new T.CircleGeometry(1, 64, 0, Math.PI / 2), face);
-  m.rotation.set(x, y, z);
-  sun.add(m);
+/** A solid Sun, for the ride. */
+export const sunMat = () =>
+  new T.ShaderMaterial({
+    uniforms: U,
+    vertexShader: surfaceVS,
+    fragmentShader: SURFACE + "void main(){gl_FragColor=vec4(surface(normalize(vO),max(0.,dot(normalize(vN),normalize(vV))),uT*.12),1.);}",
+  });
+
+/** 0 is see-through, 1 is solid. */
+const solid = { value: 0 };
+
+/* The patch of surface nearest the photon: where it is, how hot it is and how far it bulges. Then the last miss. */
+const hot = { uHot: { value: new T.Vector3(0, 1, 0) }, uHeat: { value: 0 }, uBulge: { value: 0 } };
+const cold = { uCold: { value: new T.Vector3(0, 1, 0) }, uChill: { value: 0 } };
+
+const shellVS =
+  "varying vec3 vO,vN,vV;uniform vec3 uHot;uniform float uBulge,uT;void main(){vO=position;float g=exp(-(1.-dot(position,uHot))*45.);vec3 p=position*(1.+uBulge*g*(.8+.2*sin(uT*9.)));vec4 v=modelViewMatrix*vec4(p,1.);vN=normalize(normalMatrix*normal);vV=normalize(-v.xyz);gl_Position=projectionMatrix*v;}";
+
+/**
+ * Two glass shells: the far side, drawn first and fainter, then the near side.
+ * Their pattern barely moves. If it flowed, the Sun would seem to slide past the path inside it.
+ */
+const shell = (side: T.Side, strength: number) =>
+  new T.Mesh(
+    ball,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side,
+      uniforms: { ...U, ...hot, ...cold, uSolid: solid, uK: { value: strength } },
+      vertexShader: shellVS,
+      fragmentShader:
+        SURFACE +
+        `uniform float uSolid,uK,uHeat,uChill;uniform vec3 uHot,uCold;void main(){float m=abs(dot(normalize(vN),normalize(vV)));vec3 c=surface(normalize(vO),m,uT*.12);
+    float bright=smoothstep(.35,1.1,c.r*.4+c.g*.9);float a=uK*(.02+.13*bright*bright+.9*pow(1.-m,3.));vec3 o=normalize(vO);float d=1.-dot(o,uHot);float g=exp(-d*45.)*uHeat;float ring=smoothstep(.05,0.,abs(fract(d*22.-uT*1.4)-.5)-.12)*exp(-d*16.)*uHeat;
+    c=mix(c,vec3(1.,.93,.66),min(1.,g+ring*.5));a=max(a,min(.85,g*.8+ring*.35));
+    float k=exp(-(1.-dot(o,uCold))*30.)*uChill;c=mix(c,vec3(.13,.02,.07),k);a=max(a,k*.8);
+    gl_FragColor=vec4(c,mix(min(a,1.),1.,uSolid));}`,
+    }),
+  );
+const back = shell(T.BackSide, 0.6), front = shell(T.FrontSide, 1);
+front.renderOrder = 0.5;
+const core = halo(0.55, "#b8601c");
+core.renderOrder = -0.5;
+
+/**
+ * The gas fills exactly the shape of the Sun. It's painted on the far side of the ball, so from inside
+ * it's all around you, and from outside it ends at the Sun's edge.
+ */
+const gasA = { value: 0 };
+const filling = new T.Mesh(
+  ball,
+  new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.BackSide,
+    uniforms: { ...U, ...hot, uM: gasPicture, uA: gasA },
+    vertexShader: shellVS,
+    fragmentShader:
+      "varying vec3 vO,vN,vV;uniform vec2 uRes;uniform sampler2D uM;uniform float uA;void main(){float m=abs(dot(normalize(vN),normalize(vV)));vec3 c=texture2D(uM,gl_FragCoord.xy/uRes).rgb;c=mix(c,vec3(.95,.36,.06),.75*pow(1.-m,2.5));gl_FragColor=vec4(c,uA);}",
+  }),
+);
+filling.renderOrder = 0.7;
+
+/** Where earlier photons came out. Marks on the far side are fainter, and hidden once the Sun is solid. */
+export const marks = dots(
+  200,
+  "varying float vK;uniform float uSolid,uShow;void main(){float r=length(gl_PointCoord-.5)*2.;float a=smoothstep(1.,.75,r)*uShow;if(a<.01||vK<-1.)discard;float front=smoothstep(-.05,.12,vK);vec3 c=mix(vec3(.55,.36,1.),vec3(1.),smoothstep(.62,.45,r));gl_FragColor=vec4(c,a*mix(.3*(1.-uSolid),1.,front));}",
+  "uniform vec2 uRes;attribute float k;varying float vK;void main(){vec4 v=modelViewMatrix*vec4(position*1.004,1.);vK=k<.5?-9.:dot(normalize(normalMatrix*position),normalize(-v.xyz));gl_Position=projectionMatrix*v;gl_PointSize=max(7.,15.*uRes.y/900.);}",
+  { uSolid: solid, uShow: { value: 1 } },
+);
+marks.renderOrder = 1.5;
+
+export function showMarks() {
+  const p = raw(marks, "position"), k = raw(marks, "k");
+  k.fill(0);
+  saved.marks.forEach((m, i) => {
+    p.set(m, i * 3);
+    k[i] = 1;
+  });
+  marks.geometry.attributes.position.needsUpdate = marks.geometry.attributes.k.needsUpdate = true;
 }
+showMarks();
+
+/** Rings of light spreading from the place it broke through. */
+const burst = dots(
+  1,
+  "uniform float uA;void main(){float r=length(gl_PointCoord-.5)*2.;float g=exp(-r*r*9.)*(1.-uA);float a=g+smoothstep(.07,0.,abs(r-uA*.93))*(1.-uA)+smoothstep(.05,0.,abs(r-uA*.6))*(1.-uA)*.7;if(a<.01)discard;gl_FragColor=vec4(mix(vec3(.72,.56,1.),vec3(1.),g),min(a,1.));}",
+  "uniform vec2 uRes;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=min(uRes.x,uRes.y)*.85;}",
+  { uA: { value: 0 } },
+);
+burst.renderOrder = 4;
 
 const light = photon(130);
-const route = new Trail(2600, 3.1, "#5a2bff", "#b01873", "#fff6dc");
-scene.add(stars.clone(), halo(2.3, "#ff7a2a"), sun, route.m, light);
+/** Longest path drawn. The oldest part has almost faded into the Sun by then. */
+const MAX_PATH = 2600;
+const route = new Trail(MAX_PATH, 4, "#4a1fe0", "#b01873", "#fff6dc", true);
+const beam = new Trail(1, 5, "#ffffff", "#8d6bff", "#e9e0ff");
+const glow = halo(2.3, "#c9531c");
+scene.add(stars.clone(), glow, back, core, front, filling, marks);
+over.add(route.m, burst, beam.m, light);
 
-/** The invented way out used by "Let time run". Removed in phase 3. */
-let path: Point[] = [];
-export function newPath() {
-  for (;;) {
-    const p: Point[] = [[0, 0, 0]];
-    let x = 0, y = 0, z = 0;
-    const s = 1 / Math.sqrt(3 * 1700);
-    while (p.length < 2500) {
-      x = Math.abs(x + gauss() * s);
-      y = Math.abs(y + gauss() * s);
-      z = Math.abs(z + gauss() * s);
-      p.push([x, y, z]);
-      if (Math.hypot(x, y, z) >= 1) break;
-    }
-    if (p.length < 2500 && p.length > 1100 && Math.min(x, y, z) > 0.25) {
-      path = p;
-      return;
-    }
-  }
+const path: Point[] = [[0, 0, 0]];
+let budget = 0;
+/** Where the photon is drawn now, in Sun radii. */
+export let head: Point = [0, 0, 0];
+
+export function clearPath() {
+  path.length = 0;
+  path.push([0, 0, 0]);
+  budget = 0;
+  head = [0, 0, 0];
+  resetNear();
+  resetFollow();
 }
-newPath();
 
-const ORIGIN = new T.Vector3();
+/** Moves the photon along the points that are waiting, about a tick behind the rules. */
+function advance(dt: number) {
+  if (roundQueue.length) {
+    budget += dt * Math.max(roundQueue.length / 0.2, 25);
+    while (budget >= 1 && roundQueue.length) {
+      path.push(roundQueue.shift()!);
+      watch(path[path.length - 1]);
+      budget--;
+    }
+    if (path.length > MAX_PATH) path.splice(0, path.length - MAX_PATH);
+  }
+  if (!roundQueue.length) budget = 0;
+  const a = path[path.length - 1], b = roundQueue[0];
+  head = b ? (a.map((v, i) => v + (b[i] - v) * budget) as Point) : a;
+}
 
-export function drawSun(R: T.WebGLRenderer, o: Orbit, t: number) {
-  const W = win.w, film = S.mode === "skip";
-  const f = film ? S.f : 0;
-  const i = Math.min(path.length - 1, f * (path.length - 1)), at = i | 0;
-  const a = path[at], b = path[Math.min(path.length - 1, at + 1)], u = i % 1;
-  const h = a.map((v, j) => v + (b[j] - v) * u + 0.004) as Point;
-  route.m.visible = film;
-  route.set(at + 2, (j) => (j <= at ? path[j] : h));
-  place(light, h);
-  light.material.uniforms.uSize.value = 95 + 8 * Math.sin(t * 3);
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** 0 deep inside, 1 at the surface. Smoothed, so it doesn't flicker with every step. */
+let close = 0;
+
+/** The surface reacts: heat where the photon is close, and a dark patch after a miss. */
+function react(at: Point, e: number, dt: number) {
+  const r = Math.min(1, Math.hypot(...at)), soft = 1 - Math.exp(-dt * 4);
+  close = mix(close, r, soft);
+  near.age += dt;
+  near.fallAge += dt;
+
+  const heat = !e ? ease((close - 0.68) / 0.27) : 0;
+  hot.uHeat.value = mix(hot.uHeat.value, heat, soft);
+  hot.uBulge.value = calm ? 0 : 0.05 * hot.uHeat.value;
+  if (r > 0.3) hot.uHot.value.lerp(v3.set(...at).normalize(), 1 - Math.exp(-dt * 6)).normalize();
+  const last = near.misses[near.misses.length - 1];
+  if (last) cold.uCold.value.set(...last.at).normalize();
+  cold.uChill.value = last && !e ? ease(near.age / 0.5) * (1 - ease((near.age - 2.5) / 2.5)) : 0;
+}
+const v3 = new T.Vector3();
+const ease = (x: number) => {
+  const c = Math.min(1, Math.max(0, x));
+  return c * c * (3 - 2 * c);
+};
+
+/** The photon after it got out, for the ride to take over from. */
+export const leaving = { exit: [0, 0, 1] as Point, at: 1, speed: 0 };
+
+/** Steady at first and then faster, and never standing still. In Sun radii, from the centre. */
+const flown = (e: number) => 1 + 0.25 * e + 0.12 * e * e;
+
+export function drawSun(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
+  const W = win.w, e = S.mode === "escape" ? S.e : 0;
+  advance(dt);
+
+  // the escape: make the Sun solid, and let the photon fly
+  solid.value = ease((e - 0.2) / 1.1);
+  react(head, e, dt);
+  let at = head;
+
+  if (e) {
+    const exit = path[path.length - 1];
+    leaving.exit = exit;
+    leaving.at = calm ? 1.02 + 0.35 * ease(e - 0.4) : flown(e);
+    leaving.speed = 0.25 + 0.24 * e;
+    at = exit.map((v) => v * leaving.at) as Point;
+    place(burst, exit);
+    beam.set(2, (i) => (i ? at : exit));
+  }
+  follow(o, at, dt);
+  burst.visible = e > 0 && e < 1.6 && !calm;
+  burst.material.uniforms.uA.value = Math.min(1, e / 1.6);
+  beam.m.visible = e > 0.1;
+  marks.material.uniforms.uShow.value = 1 - gas;
+  gasA.value = gas;
+  route.m.visible = solid.value < 0.98;
+  route.alpha = 1 - solid.value;
+
+  route.set(path.length + 1, (i) => path[i] ?? head);
+  place(light, at);
+  light.material.uniforms.uSize.value = 120 + 8 * Math.sin(t * 3);
 
   const keep = o.d;
-  if (film) {
-    const q = Math.min(1, f / 0.45);
-    o.d *= 1.14 * (0.5 + 0.5 * q * q * (3 - 2 * q));
-  }
-  aim(
-    o,
-    ORIGIN,
-    film ? 0.98 : W < 640 ? 1.16 : W < 900 ? 1.3 : 0.98,
-    W < 640 ? (film ? 0.12 : -0.075) : film ? 0.13 : W < 900 ? -0.05 : 0.08,
-    film ? 0 : 0.12,
-  );
+  o.d *= distance() / 3.9;
+  aim(o, target, W < 640 ? 0.94 : W < 900 ? 1.2 : 0.98, W < 640 ? -0.05 : W < 900 ? -0.03 : 0.05, W < 900 ? 0 : 0.08);
   o.d = keep;
+  route.middle = cam.position.length();
   R.setClearColor("#150a26");
   R.clear();
+  if (gas) preparePicture(R, target);
   R.render(scene, cam);
-  if (S.mode === "bounce") pin("me", 0.02, 0.02, 0.02);
-  if (S.mode === "bounce" || f < 0.3) {
-    pin("rad", 0.33, 0, 0.33);
-    pin("con", 0.6, 0, 0.6);
+  if (gas) drawParticles(R, target, gas);
+  R.render(over, cam);
+  if (S.mode === "round") {
+    if (path.length < 2) pin("me", ...head);
+    else pin("start", 0, 0, 0);
   }
 }

@@ -1,11 +1,11 @@
-// View 1: beside the photon, at its real scale.
+// The opening: beside the photon, at its real scale and pace.
 import * as T from "three";
 import { calm } from "../dom";
-import { CREW, S, queue, trail, type Point } from "../state";
+import { S, queue, trail, type Point } from "../state";
 import { aim, type Orbit } from "./camera";
 import { cam, win } from "./gl";
 import { pin } from "./labels";
-import { plasma, plasmaU, small, stretch } from "./plasma";
+import { drawGas, paintGas, plasmaU } from "./plasma";
 import { FIXED_SIZE, dots, photon, place, raw } from "./sprites";
 import { Trail } from "./trail";
 
@@ -15,25 +15,55 @@ const walk = new Trail(1500, 5.2, "#4a1fe0", "#c2186b", "#fff6dc");
 const rings = dots(10, "varying float vK;void main(){float r=length(gl_PointCoord-.5)*2.;float R=vK;float a=smoothstep(.09,.0,abs(r-R*.88))*(1.-R);if(a<.01)discard;gl_FragColor=vec4(1.,1.,.96,a);}", FIXED_SIZE, { uSize: { value: 260 } });
 
 const PARTICLES = 420;
-const offset = { value: new T.Vector3() };
-const motes = dots(
+/** Particles that wrap around, so there are always some nearby. offset: how far we have moved past them. */
+const cloud = (offset: { value: T.Vector3 }) => {
+  const m = dots(
   PARTICLES,
   `varying float vK;varying float vF;void main(){vec2 q=(gl_PointCoord-.5)*2.;float r=length(q);if(r>1.)discard;
      vec3 c;float a=smoothstep(1.,.93,r);if(vK<.42){float l=clamp(dot(normalize(vec3(q.x,-q.y,sqrt(max(0.,1.-r*r)))),normalize(vec3(-.5,.7,.6))),0.,1.);c=mix(vec3(.78,.13,.06),vec3(1.,.5,.2),l);c=mix(c,vec3(1.,.86,.55),pow(l,14.));}
      else{c=vec3(1.,.97,.8);a=exp(-r*r*3.)*.9;}gl_FragColor=vec4(c,a*vF);}`,
-  `uniform vec3 uO;uniform float uT,uFade;uniform vec2 uRes;attribute float k;varying float vK,vF;void main(){vK=k;vec3 p=position+.18*vec3(sin(uT*.7+k*90.),cos(uT*.6+k*70.),sin(uT*.5+k*50.));
+  `uniform vec3 uO;uniform vec4 uBall;uniform float uT,uFade;uniform vec2 uRes;attribute float k;varying float vK,vF;void main(){vK=k;vec3 p=position+.18*vec3(sin(uT*.7+k*90.),cos(uT*.6+k*70.),sin(uT*.5+k*50.));
      p=mod(p-uO+7.,14.)-7.;vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;float s=k<.42?.12+.1*fract(k*37.):.09;gl_PointSize=s*uRes.y*1.3/max(.4,-v.z);
-     vF=smoothstep(7.,4.6,length(p))*smoothstep(.6,2.4,-v.z)*smoothstep(.35,1.1,length(p))*uFade;}`,
-  { uO: offset, uFade: { value: 1 } },
-);
-{
-  const p = raw(motes, "position"), k = raw(motes, "k");
+     vF=smoothstep(7.,4.6,length(p))*smoothstep(.6,2.4,-v.z)*smoothstep(.35,1.1,length(p))*uFade*(uBall.w>0.?smoothstep(uBall.w,uBall.w*.94,length(p+uBall.xyz)):1.);}`,
+  { uO: offset, uFade: { value: 1 }, uBall: { value: new T.Vector4() } },
+  );
+  const p = raw(m, "position"), k = raw(m, "k");
   for (let i = 0; i < PARTICLES; i++) {
     for (let j = 0; j < 3; j++) p[i * 3 + j] = Math.random() * 14 - 7;
     k[i] = Math.random();
   }
-}
+  return m;
+};
+const offset = { value: new T.Vector3() };
+const motes = cloud(offset);
 scene.add(motes, walk.m, rings, light);
+
+/* The same particles for the round. They stay where they are in the Sun while the camera moves past them. */
+const passed = { value: new T.Vector3() };
+const around = cloud(passed);
+const aroundScene = new T.Scene().add(around);
+const eye = new T.PerspectiveCamera(42, 1, 0.01, 60);
+/** From Sun radii to the particles' own units. */
+const SCALE = 7;
+
+/** Gets the gas and its particles ready. at: what the camera looks at. */
+export function preparePicture(R: T.WebGLRenderer, at: T.Vector3) {
+  passed.value.copy(at).multiplyScalar(SCALE);
+  plasmaU.uOff.value.copy(passed.value);
+  plasmaU.uKick.value = 0;
+  paintGas(R);
+}
+
+/** Draws the particles, but only those within the Sun. strength: 0 to 1. */
+export function drawParticles(R: T.WebGLRenderer, at: T.Vector3, strength: number) {
+  const u = around.material.uniforms;
+  u.uFade.value = strength;
+  u.uBall.value.set(at.x * SCALE, at.y * SCALE, at.z * SCALE, SCALE);
+  eye.copy(cam);
+  eye.position.sub(at).multiplyScalar(SCALE);
+  eye.updateMatrixWorld();
+  R.render(aroundScene, eye);
+}
 
 const ORIGIN = new T.Vector3();
 const centre = new T.Vector3();
@@ -44,8 +74,8 @@ let kick = 0;
 let next = 0;
 const flashes = Array.from({ length: 10 }, () => ({ p: [0, 0, 0] as Point, a: 1 }));
 
-/** Moves the photon along the waiting bounces. Runs in every view, so nothing piles up. */
-export function advance(dt: number) {
+/** Moves the photon along the waiting bounces. */
+function advance(dt: number) {
   let go = (dt * Math.max(queue.length, 1)) / 0.13;
   while (queue.length && go > 0) {
     const q = queue[0];
@@ -54,11 +84,9 @@ export function advance(dt: number) {
       trail.push(queue.shift()!);
       go--;
       kick = 1;
-      if (CREW[S.crew].n === 1 || queue.length % 3 === 0) {
-        const f = flashes[next++ % 10];
-        f.p = head.slice() as Point;
-        f.a = 0;
-      }
+      const f = flashes[next++ % 10];
+      f.p = head.slice() as Point;
+      f.a = 0;
     } else {
       const f = 1 - Math.pow(1 - go, 1);
       head = head.map((v, i) => v + (q[i] - v) * Math.min(1, f + 0.25)) as Point;
@@ -73,8 +101,10 @@ export function advance(dt: number) {
   kick *= Math.exp(-dt * 6);
 }
 
-/** Back to the centre, for a new photon. */
+/** Back to the centre, to play the opening again. */
 export function resetHead() {
+  trail.length = queue.length = 0;
+  trail.push([0, 0, 0]);
   head = [0, 0, 0];
   last = [0, 0, 0];
   zoom = 900;
@@ -83,6 +113,7 @@ export function resetHead() {
 
 export function drawBeside(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
   const W = win.w;
+  advance(dt);
 
   // zoom out as the trail grows, so all of it stays in view
   let mx = 0, ax = 0, ay = 0, az = 0;
@@ -125,14 +156,9 @@ export function drawBeside(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) 
   last = head.slice() as Point;
 
   aim(o, ORIGIN, W > 640 && W < 900 ? 1.15 : 1, W < 640 ? -0.06 : W < 900 ? -0.04 : 0.11, W < 900 ? 0.1 : 0.05);
-  plasmaU.uR.value.setFromMatrix4(cam.matrixWorld);
   plasmaU.uOff.value.copy(offset.value);
   plasmaU.uKick.value = calm ? 0 : kick;
-  R.setRenderTarget(small);
-  R.clear();
-  R.render(plasma, cam);
-  R.setRenderTarget(null);
-  R.render(stretch, cam);
+  drawGas(R);
   R.render(scene, cam);
   if (S.n) {
     const s = L([0, 0, 0]);

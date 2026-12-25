@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Free one photon</title>
-<meta name="claude:search" content="An interactive 3D space toy about how slowly light escapes the Sun. Tap to bounce one photon 0.9 mm at a time from the Sun's centre, get a stadium, India or all of Earth to help, look from three viewpoints, then let 170,000 years run and ride the light to Earth. Glowing orange plasma with a violet light trail. A random walk simulator and physics clicker game.">
+<meta name="description" content="Sunlight spends about 170,000 years trying to leave the Sun. Speed up time and help one photon out, then ride it to Earth.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/src/style.css">
 <script type="module" src="/src/main.ts"></script>
@@ -22,11 +22,6 @@
 <main class="hud">
   <header class="top">
     <h1>Free one photon</h1>
-    <fieldset class="seg" id="views" aria-label="Look from">
-      <label><input type="radio" name="view" id="v-photon" value="photon" checked><span>Beside the photon</span></label>
-      <label><input type="radio" name="view" id="v-sun" value="sun"><span>Whole Sun</span></label>
-      <label><input type="radio" name="view" id="v-earth" value="earth"><span>From Earth</span></label>
-    </fieldset>
     <div class="tools">
       <button class="ghost" id="snd" aria-pressed="false">Sound off</button>
       <button class="ghost" id="how">Is this real?</button>
@@ -35,30 +30,22 @@
 
   <section class="read" id="read" aria-live="off">
     <p class="big" id="dist">0 mm</p>
-    <p class="sub" id="sub">from the centre of the Sun</p>
-    <p id="cmp">Tap Bounce. Each one moves the light 0.9 mm in a random direction, just as it happens in the Sun.</p>
-    <p class="facts"><span id="cnt">0 bounces</span><span>695,700 km to go</span></p>
+    <p class="sub" id="sub"></p>
+    <p id="cmp"></p>
+    <p class="facts"><span id="f1"></span><span id="f2"></span><span id="f3"></span></p>
   </section>
 
   <footer class="foot">
     <div class="play" id="p-play">
-      <p id="eta"></p>
-      <fieldset class="seg crew" id="crew" aria-label="Who is tapping" style="display:flex">
-        <label><input type="radio" name="crew" id="c0" value="0" checked><span>Just me</span></label>
-        <label><input type="radio" name="crew" id="c1" value="1"><span>A stadium</span></label>
-        <label><input type="radio" name="crew" id="c2" value="2"><span>All of India</span></label>
-        <label><input type="radio" name="crew" id="c3" value="3"><span>All of Earth</span></label>
-      </fieldset>
+      <p id="eta" aria-live="polite"></p>
       <div class="go">
         <button id="bounce">Bounce</button>
-        <button class="ghost" id="run">Let time run</button>
+        <button id="speed" hidden>Speed up time</button>
       </div>
     </div>
-    <div class="story" id="p-skip" hidden>
-      <p class="year" id="yr">170,000 years ago</p>
-      <p id="cap"></p>
-      <div class="line" id="line"><input type="range" id="scrub" min="0" max="170000" value="0" step="1" aria-label="Years on the way out of the Sun"></div>
-      <div class="row"><button class="ghost" id="pause">Pause</button><button class="solid" id="jump">Skip to the surface</button></div>
+    <div class="story" id="p-escape" hidden>
+      <p class="year" id="esc" role="status"></p>
+      <p id="esc2"></p>
     </div>
     <div class="story" id="p-ride" hidden>
       <p class="year" id="clock">0 min 00 s</p>
@@ -68,7 +55,7 @@
     <div class="end" id="p-end" hidden>
       <p class="big">It reached you.</p>
       <p id="sum"></p>
-      <div class="row"><button class="solid" id="again">Free another photon</button><button class="ghost" id="copy">Copy my result</button></div>
+      <div class="row"><button class="solid" id="again">Free the next photon</button><button class="ghost" id="copy">Copy my result</button></div>
     </div>
   </footer>
 </main>
@@ -78,18 +65,20 @@
   <h3>From published science</h3>
   <ul>
     <li>The 0.9 mm average step and the 170,000 years come from <a href="https://ui.adsabs.harvard.edu/abs/1992ApJ...401..759M/abstract">Mitalas and Sills, 1992</a>. Older estimates ran from 3,000 to 30,000 years, and some modern ones are longer.</li>
-    <li>170,000 years at the speed of light, cut into 0.9 mm steps, is about 1.8 million billion billion bounces.</li>
+    <li>170,000 years at the speed of light, cut into 0.9 mm steps, is about 1.8 million billion billion bounces. The opening shows that real pace.</li>
     <li>On the ride, the Sun, Earth and distances are at true scale. That is why Earth stays a dot until the end.</li>
   </ul>
-  <h3>Simplified</h3>
+  <h3>What we changed</h3>
   <ul>
+    <li><strong>We speed up time. We never steer the light.</strong> Every direction is random, and nothing pulls the photon outward. It can take any time to get out.</li>
+    <li>The average, about 170,000 years, comes from research. The spread between photons comes from our simplified model, which treats the Sun as the same all the way through. The real Sun is far denser in the middle.</li>
+    <li>Being close to the surface doesn't mean it's nearly over. About one photon in five gets most of the way out, then falls far back in.</li>
     <li>It isn't one photon. Each one is absorbed and a new one leaves, so you are following a parcel of energy in a relay.</li>
-    <li>I use the average step everywhere. Near the centre real steps are shorter, so your true progress would be even slower.</li>
-    <li>The route in "Let time run" is one invented random walk. In the outer 30% of the Sun, boiling gas carries the energy, not bouncing light.</li>
-    <li>The particles around the photon are drawn far too large and too few.</li>
-    <li>Dates in the timeline are approximate. The one for clothing comes from the DNA of clothing lice.</li>
+    <li>In the outer 30% of the Sun, boiling gas carries the energy, not bouncing light.</li>
+    <li>The Sun isn't see-through, and the photon and the particles around it are drawn far too large.</li>
+    <li>The lengths of time in the captions are approximate.</li>
   </ul>
-  <form method="dialog"><button>Back to the Sun</button></form>
+  <form method="dialog"><button>Back to the Sun</button><button class="link" id="replay" value="replay">Watch the opening again</button></form>
 </dialog>
 </body>
 </html>

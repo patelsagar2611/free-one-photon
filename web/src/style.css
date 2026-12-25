@@ -12,8 +12,8 @@ body[data-look=sun],body[data-look=ride]{--ink:var(--cream);--btn:var(--cream);-
 body[data-look=earth]{--ink:#062b33;--btn:#062b33;--btnink:#fff4d9;background:#8fd6e0}
 h1,.big,.year{font-family:"Anybody Variable","Arial Black",Impact,sans-serif;font-stretch:120%;font-weight:800;line-height:1;margin:0;letter-spacing:-.01em}
 p{margin:0}
-button,.seg label{font:600 16px/1.1 "Figtree Variable",system-ui,sans-serif;color:inherit;cursor:pointer;touch-action:manipulation}
-button:focus-visible,.seg input:focus-visible+span,a:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--violet);outline-offset:3px}
+button{font:600 16px/1.1 "Figtree Variable",system-ui,sans-serif;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:3px solid var(--violet);outline-offset:3px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
@@ -30,14 +30,9 @@ button:focus-visible,.seg input:focus-visible+span,a:focus-visible,input[type=ra
 
 /* ---------- Top bar and numbers ---------- */
 .hud{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto;padding:16px max(16px,3vw) 18px;pointer-events:none;gap:12px}
-.hud button,.hud .seg,.hud input{pointer-events:auto}
+.hud button{pointer-events:auto}
 .top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
 h1{font-size:clamp(20px,2.4vw,28px)}
-.seg{display:flex;border:2px solid var(--ink);border-radius:999px;padding:3px;margin:0;gap:2px}
-.seg label{flex:1 1 auto;position:relative;display:grid}
-.seg input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
-.seg span{display:grid;place-items:center;min-height:40px;padding:0 14px;border-radius:999px;font-size:15px;white-space:nowrap}
-.seg input:checked+span{background:var(--btn);color:var(--btnink)}
 .tools{display:flex;gap:8px;align-items:center}
 .ghost{background:none;border:2px solid var(--ink);border-radius:999px;min-height:48px;padding:0 18px}
 .ghost:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
@@ -45,36 +40,30 @@ h1{font-size:clamp(20px,2.4vw,28px)}
 :root{--back:#ffd48a}body[data-look=sun],body[data-look=ride]{--back:#1c0a22}body[data-look=earth]{--back:#d9f1ec}
 .read,#eta,.story p,.end p,.tag{text-shadow:0 0 5px var(--back),0 0 12px var(--back),0 0 22px var(--back)}
 .big{font-size:clamp(44px,8.4vw,104px);font-variant-numeric:tabular-nums;transition:font-stretch .5s}
+.big{white-space:nowrap}
 .read .sub{font-size:18px;font-weight:600;margin:4px 0 10px}
 .read #cmp{max-width:24rem}
 .facts{display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:10px;font-variant-numeric:tabular-nums}
-@media(max-width:860px){.top .seg{order:3;flex:1 0 100%}}
-@media(max-width:640px){.seg span{padding:0 6px;font-size:14px}.tools{gap:6px}.tools .ghost{min-height:44px;padding:0 10px;font-size:13px}h1{font-size:16px;font-stretch:88%}.year,.end .big{font-stretch:92%}.top{gap:10px 8px}.crew span{font-size:13.5px}.read .sub{font-size:16px;margin-bottom:6px}.read{font-size:15px}}
+@media(max-width:640px){.tools{gap:6px}.tools .ghost{min-height:44px;padding:0 10px;font-size:13px}h1{font-size:16px;font-stretch:88%}.year,.end .big{font-stretch:92%}.top{gap:10px 8px}.read .sub{font-size:16px;margin-bottom:6px}.read{font-size:15px}}
 @media(max-height:620px){.big{font-size:44px}}
 
 /* ---------- Buttons, film, ride and end screen ---------- */
 .foot{display:grid;gap:12px;justify-items:center;text-align:center}
 .play{display:grid;gap:12px;justify-items:center;width:min(100%,560px)}
-.crew{width:100%;display:grid;gap:6px}
 #eta{min-height:2.9em;display:grid;align-items:end;max-width:34rem;font-weight:600;text-wrap:balance}
 .go{display:flex;gap:10px;width:100%}
-#bounce{flex:1.6;min-height:68px;border:0;border-radius:999px;background:var(--btn);color:var(--btnink);font:800 24px/1 "Anybody Variable","Arial Black",sans-serif;font-stretch:115%;transition:transform .08s;-webkit-touch-callout:none}
-#bounce:active,#bounce.on{transform:scale(.965)}
-#run{flex:1;min-height:68px}
+#eta.shout{font:800 22px/1.15 "Anybody Variable","Arial Black",sans-serif;font-stretch:115%}
+#bounce,#speed{flex:1;min-height:68px;border:0;border-radius:999px;background:var(--btn);color:var(--btnink);font:800 24px/1 "Anybody Variable","Arial Black",sans-serif;font-stretch:115%;transition:transform .08s;-webkit-touch-callout:none}
+#bounce:active,#bounce.on,#speed:active{transform:scale(.965)}
+#speed:disabled{opacity:.55}
 .story{width:min(100%,860px);display:grid;gap:8px;justify-items:center}
 .year{font-size:clamp(30px,6vw,64px);font-variant-numeric:tabular-nums}
-#cap{font-size:18px;font-weight:600;min-height:3em;max-width:36rem;text-wrap:balance}
-.line{position:relative;width:100%;height:44px}
-.line i{position:absolute;top:29px;width:2px;height:9px;background:var(--ink);opacity:.75}
-#scrub{position:absolute;inset:0;width:100%;height:44px;margin:0;appearance:none;-webkit-appearance:none;background:linear-gradient(var(--ink),var(--ink)) center/100% 3px no-repeat;cursor:pointer}
-#scrub::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:#8d6bff;border:4px solid var(--cream)}
-#scrub::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#8d6bff;border:4px solid var(--cream)}
 .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
 .solid{border:0;border-radius:999px;min-height:52px;padding:0 24px;background:var(--btn);color:var(--btnink);font-weight:700}
 .end{width:min(100%,720px);display:grid;gap:14px;justify-items:center}
 .end .big{font-size:clamp(30px,6vw,64px);white-space:nowrap}.year{white-space:nowrap}
 .end p{max-width:34rem;font-size:18px;text-wrap:pretty}
-@media(max-width:640px){#eta,#cap{font-size:15.5px}.end p{font-size:16px}#bounce{font-size:21px;min-height:62px}#run{min-height:62px;padding:0 8px;font-size:15px}}
+@media(max-width:640px){#eta{font-size:15.5px}.end p{font-size:16px}#bounce,#speed{font-size:21px;min-height:62px}}
 
 /* ---------- "Is this real?" dialog ---------- */
 dialog{border:0;border-radius:22px;background:var(--cream);color:var(--maroon);padding:28px;width:min(620px,calc(100vw - 32px));max-height:calc(100% - 48px);overflow:auto;user-select:text;-webkit-user-select:text}
@@ -84,3 +73,6 @@ dialog h3{font-size:17px;margin:18px 0 4px}
 dialog ul{margin:0;padding-left:1.1em}dialog li{margin:5px 0}
 dialog a{color:var(--violet)}
 dialog button{margin-top:20px;border:0;border-radius:999px;background:var(--maroon);color:var(--cream);min-height:48px;padding:0 24px}
+dialog .link{background:none;color:var(--violet);text-decoration:underline;padding:0 16px}
+#p-ride{animation:appear .8s ease-out}
+@keyframes appear{from{opacity:0}}
