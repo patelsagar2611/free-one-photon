@@ -1,0 +1,100 @@
+// Looking around: drag to turn, scroll or pinch to zoom.
+import type { Vector3 } from "three";
+import { $, calm } from "../dom";
+import { S } from "../state";
+import { R, cam, win } from "./gl";
+
+/** y and p: angles around and up. d: distance, kept between min and max. k: idle turning speed. */
+export type Orbit = { y: number; p: number; d: number; min: number; max: number; k: number };
+
+export const orbits: Record<"photon" | "sun" | "ride" | "earth", Orbit> = {
+  photon: { y: 0.5, p: 0.28, d: 6.4, min: 3.6, max: 10, k: 0.05 },
+  sun: { y: 0.785, p: 0.5, d: 4.1, min: 2.3, max: 9, k: 0.035 },
+  ride: { y: Math.PI, p: 0.1, d: 6, min: 1.5, max: 14, k: 0 },
+  earth: { y: 0, p: 0, d: 1, min: 1, max: 1, k: 0 },
+};
+
+export const orbit = () => orbits[S.mode === "skip" ? "sun" : S.mode === "ride" ? "ride" : S.view];
+
+let touched = 0;
+let pinch = 0;
+const fingers = new Map<number, [x: number, y: number]>();
+
+/** True when nobody has turned the view for this many milliseconds. */
+export const idle = (ms: number) => !fingers.size && performance.now() - touched > ms;
+
+const zoomTo = (c: Orbit, d: number) => (c.d = Math.min(c.max, Math.max(c.min, d)));
+
+if (R) {
+  const cv = $("gl");
+  cv.addEventListener("pointerdown", (e) => {
+    fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    try {
+      cv.setPointerCapture(e.pointerId);
+    } catch {}
+    pinch = 0;
+  });
+  cv.addEventListener("pointermove", (e) => {
+    const o = fingers.get(e.pointerId);
+    if (!o) return;
+    const c = orbit();
+    if (fingers.size === 2) {
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinch) zoomTo(c, (c.d * pinch) / d);
+      pinch = d;
+      return;
+    }
+    c.y -= (e.clientX - o[0]) * 0.006;
+    c.p = Math.max(-1.35, Math.min(1.35, c.p + (e.clientY - o[1]) * 0.006));
+    o[0] = e.clientX;
+    o[1] = e.clientY;
+    touched = performance.now();
+  });
+  for (const t of ["pointerup", "pointercancel"] as const)
+    cv.addEventListener(t, (e) => {
+      fingers.delete(e.pointerId);
+      pinch = 0;
+    });
+  cv.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const c = orbit();
+      zoomTo(c, c.d * Math.exp(e.deltaY * 0.001));
+    },
+    { passive: false },
+  );
+}
+
+/** Turns slowly by itself when left alone. */
+export function drift(o: Orbit, t: number, dt: number) {
+  if (o.k && !calm && idle(2500)) o.y += o === orbits.sun ? 0.09 * Math.cos(t * 0.22) * dt : o.k * dt;
+}
+
+/** Points the camera at a target. shift and side move the picture to leave room for the words. */
+export function aim(o: Orbit, target: Vector3, fit: number, shift: number, side = 0) {
+  const d = o.d * Math.max(1, fit / cam.aspect);
+  cam.position.set(
+    target.x + d * Math.cos(o.p) * Math.sin(o.y),
+    target.y + d * Math.sin(o.p),
+    target.z + d * Math.cos(o.p) * Math.cos(o.y),
+  );
+  cam.lookAt(target);
+  cam.setViewOffset(win.w, win.h, win.w > 640 ? -win.w * side : 0, win.h * shift, win.w, win.h);
+  cam.updateMatrixWorld();
+}
+
+/** Puts the camera at its starting angle when the film or the ride begins. */
+export function resetView() {
+  if (S.mode === "ride") {
+    orbits.ride.y = Math.PI - 0.32;
+    orbits.ride.p = 0.13;
+    touched = 0;
+  }
+  if (S.mode === "skip") {
+    orbits.sun.y = 0.785;
+    orbits.sun.p = 0.5;
+    touched = 0;
+  }
+}

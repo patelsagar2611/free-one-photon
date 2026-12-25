@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Free one photon</title>
+<meta name="claude:search" content="An interactive 3D space toy about how slowly light escapes the Sun. Tap to bounce one photon 0.9 mm at a time from the Sun's centre, get a stadium, India or all of Earth to help, look from three viewpoints, then let 170,000 years run and ride the light to Earth. Glowing orange plasma with a violet light trail. A random walk simulator and physics clicker game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/src/style.css">
+<script type="module" src="/src/main.ts"></script>
+</head>
+<body data-look="photon">
+
+<canvas id="gl" aria-label="3D view. Drag to look around, scroll or pinch to zoom."></canvas>
+<svg id="kites" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true" hidden>
+  <g><path d="M470 470Q455 560 500 640" fill="none" stroke="#062b33" stroke-width="1"/><path d="M470 398l34 40-34 44-34-44z" fill="#d81f5a"/><path d="M470 398l34 40-34 11-34-11z" fill="#ff5b8a"/><path d="M462 478l8 24 8-24z" fill="#d81f5a"/></g>
+  <g><path d="M612 520Q600 590 545 645" fill="none" stroke="#062b33" stroke-width="1"/><path d="M612 470l24 28-24 31-24-31z" fill="#4a1fe0"/><path d="M612 470l24 28-24 8-24-8z" fill="#8766ff"/><path d="M606 526l6 18 6-18z" fill="#4a1fe0"/></g>
+  <g><path d="M548 420Q560 540 525 642" fill="none" stroke="#062b33" stroke-width=".8"/><path d="M548 384l16 19-16 21-16-21z" fill="#ff7d1f"/><path d="M548 384l16 19-16 6-16-6z" fill="#ffc044"/></g>
+</svg>
+<div id="tags" aria-hidden="true"></div>
+<div id="flash"></div>
+
+<main class="hud">
+  <header class="top">
+    <h1>Free one photon</h1>
+    <fieldset class="seg" id="views" aria-label="Look from">
+      <label><input type="radio" name="view" id="v-photon" value="photon" checked><span>Beside the photon</span></label>
+      <label><input type="radio" name="view" id="v-sun" value="sun"><span>Whole Sun</span></label>
+      <label><input type="radio" name="view" id="v-earth" value="earth"><span>From Earth</span></label>
+    </fieldset>
+    <div class="tools">
+      <button class="ghost" id="snd" aria-pressed="false">Sound off</button>
+      <button class="ghost" id="how">Is this real?</button>
+    </div>
+  </header>
+
+  <section class="read" id="read" aria-live="off">
+    <p class="big" id="dist">0 mm</p>
+    <p class="sub" id="sub">from the centre of the Sun</p>
+    <p id="cmp">Tap Bounce. Each one moves the light 0.9 mm in a random direction, just as it happens in the Sun.</p>
+    <p class="facts"><span id="cnt">0 bounces</span><span>695,700 km to go</span></p>
+  </section>
+
+  <footer class="foot">
+    <div class="play" id="p-play">
+      <p id="eta"></p>
+      <fieldset class="seg crew" id="crew" aria-label="Who is tapping" style="display:flex">
+        <label><input type="radio" name="crew" id="c0" value="0" checked><span>Just me</span></label>
+        <label><input type="radio" name="crew" id="c1" value="1"><span>A stadium</span></label>
+        <label><input type="radio" name="crew" id="c2" value="2"><span>All of India</span></label>
+        <label><input type="radio" name="crew" id="c3" value="3"><span>All of Earth</span></label>
+      </fieldset>
+      <div class="go">
+        <button id="bounce">Bounce</button>
+        <button class="ghost" id="run">Let time run</button>
+      </div>
+    </div>
+    <div class="story" id="p-skip" hidden>
+      <p class="year" id="yr">170,000 years ago</p>
+      <p id="cap"></p>
+      <div class="line" id="line"><input type="range" id="scrub" min="0" max="170000" value="0" step="1" aria-label="Years on the way out of the Sun"></div>
+      <div class="row"><button class="ghost" id="pause">Pause</button><button class="solid" id="jump">Skip to the surface</button></div>
+    </div>
+    <div class="story" id="p-ride" hidden>
+      <p class="year" id="clock">0 min 00 s</p>
+      <p id="rcap"></p>
+      <div class="row"><button class="ghost" id="real" aria-pressed="false">Ride in real time</button><button class="solid" id="land">Skip to Earth</button></div>
+    </div>
+    <div class="end" id="p-end" hidden>
+      <p class="big">It reached you.</p>
+      <p id="sum"></p>
+      <div class="row"><button class="solid" id="again">Free another photon</button><button class="ghost" id="copy">Copy my result</button></div>
+    </div>
+  </footer>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlg-t">
+  <h2 id="dlg-t">Mostly real, and here is what isn't</h2>
+  <h3>From published science</h3>
+  <ul>
+    <li>The 0.9 mm average step and the 170,000 years come from <a href="https://ui.adsabs.harvard.edu/abs/1992ApJ...401..759M/abstract">Mitalas and Sills, 1992</a>. Older estimates ran from 3,000 to 30,000 years, and some modern ones are longer.</li>
+    <li>170,000 years at the speed of light, cut into 0.9 mm steps, is about 1.8 million billion billion bounces.</li>
+    <li>On the ride, the Sun, Earth and distances are at true scale. That is why Earth stays a dot until the end.</li>
+  </ul>
+  <h3>Simplified</h3>
+  <ul>
+    <li>It isn't one photon. Each one is absorbed and a new one leaves, so you are following a parcel of energy in a relay.</li>
+    <li>I use the average step everywhere. Near the centre real steps are shorter, so your true progress would be even slower.</li>
+    <li>The route in "Let time run" is one invented random walk. In the outer 30% of the Sun, boiling gas carries the energy, not bouncing light.</li>
+    <li>The particles around the photon are drawn far too large and too few.</li>
+    <li>Dates in the timeline are approximate. The one for clothing comes from the DNA of clothing lice.</li>
+  </ul>
+  <form method="dialog"><button>Back to the Sun</button></form>
+</dialog>
+</body>
+</html>

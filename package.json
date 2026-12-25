@@ -1,0 +1,20 @@
+{
+  "name": "free-one-photon",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "web",
+    "shared"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
