@@ -77,18 +77,18 @@ export function award(ids: BadgeId[]) {
   return fresh;
 }
 
-/** A small note at the top, for badges earned while the photon is still inside. */
-let hide = 0;
+/**
+ * Badges earned while the photon is still inside. The button at the side lights up, and that's all:
+ * the photon is what people are watching, so nothing may cover it. The result screen shows them properly.
+ */
 export function awardNow(ids: BadgeId[]) {
   const fresh = award(ids);
   if (!fresh.length) return;
-  // only the best one of a set gets the note
-  const id = fresh[fresh.length - 1];
-  $("toast").innerHTML = `${medal(id)}<span>Badge earned<strong>${LIST[id].name}</strong></span>`;
-  $("toast").hidden = false;
-  medalSound(LIST[id].group === "legend");
-  clearTimeout(hide);
-  hide = window.setTimeout(() => ($("toast").hidden = true), 4200);
+  // nudge again, even if it was already lit
+  $("medal").classList.remove("fresh");
+  void $("medal").offsetWidth;
+  icon();
+  medalSound(fresh.some((id) => LIST[id].group === "legend"));
 }
 
 /* ---------- where they show ---------- */

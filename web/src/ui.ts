@@ -45,7 +45,7 @@ export const say = (id: string, text: string) => {
   if (el.textContent !== text) el.textContent = text;
 };
 
-/* ---------- captions: how long is that? The sources are in section 5 of the design document ---------- */
+/* ---------- captions: how long is that? Every one was checked against a source, in December 2026 ---------- */
 const CAPTIONS: [years: number, text: string][] = [
   [0, "Light made in the Sun's core starts its way out."],
   [4_400, "As long as since the Indus port of Lothal, in India, was new."],
