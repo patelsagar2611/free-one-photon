@@ -65,14 +65,25 @@ h1{font-size:clamp(20px,2.4vw,28px)}
 .end p{max-width:34rem;font-size:18px;text-wrap:pretty}
 @media(max-width:640px){#eta{font-size:15.5px}.end p{font-size:16px}#bounce,#speed{font-size:21px;min-height:62px}}
 
-/* ---------- "Is this real?" dialog ---------- */
-dialog{border:0;border-radius:22px;background:var(--cream);color:var(--maroon);padding:28px;width:min(620px,calc(100vw - 32px));max-height:calc(100% - 48px);overflow:auto;user-select:text;-webkit-user-select:text}
+/* ---------- "What is this?" dialog ---------- */
+dialog{border:0;border-radius:22px;background:var(--cream);color:var(--maroon);padding:0;width:min(620px,calc(100vw - 32px));max-height:calc(100% - 48px);overflow:hidden;user-select:text;-webkit-user-select:text}
 dialog::backdrop{background:#2e0400b0}
-dialog h2{font:800 28px/1.05 "Anybody Variable","Arial Black",sans-serif;margin:0 0 14px}
+dialog h2{font:800 28px/1.05 "Anybody Variable","Arial Black",sans-serif;margin:0}
 dialog h3{font-size:17px;margin:18px 0 4px}
-dialog ul{margin:0;padding-left:1.1em}dialog li{margin:5px 0}
+dialog ul,dialog ol{margin:0;padding-left:1.2em}dialog li{margin:5px 0}
 dialog a{color:var(--violet)}
-dialog button{margin-top:20px;border:0;border-radius:999px;background:var(--maroon);color:var(--cream);min-height:48px;padding:0 24px}
+dialog button{border:0;border-radius:999px;background:var(--maroon);color:var(--cream);min-height:48px;padding:0 24px}
 dialog .link{background:none;color:var(--violet);text-decoration:underline;padding:0 16px}
 #p-ride{animation:appear .8s ease-out}
 @keyframes appear{from{opacity:0}}
+/* The title with its close button, and the button at the bottom, stay in place. Only the text scrolls */
+dialog[open]{display:flex;flex-direction:column}
+dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 18px 12px 28px}
+dialog .x{flex:none;width:48px;padding:0;font-size:28px;line-height:1}
+dialog .scroll{overflow:auto;overscroll-behavior:contain;padding:4px 28px 18px;border-block:1px solid #2e040026}
+dialog .scroll p{margin:10px 0}
+dialog footer{display:flex;flex-wrap:wrap;gap:8px;padding:14px 28px}
+@media(max-width:640px){dialog header{padding:12px 12px 10px 20px}dialog .scroll{padding:2px 20px 14px}dialog footer{padding:10px 20px}dialog h2{font-size:24px}}
+#rare{background:#4a1fe0;color:#fff4d9;border-radius:18px;padding:12px 22px;text-shadow:none;animation:earned .7s cubic-bezier(.2,1.6,.4,1) .5s backwards}
+#rare strong{display:block;font:800 22px/1.2 "Anybody Variable","Arial Black",sans-serif;font-stretch:110%}
+@keyframes earned{from{opacity:0;transform:scale(.6)}}

@@ -24,7 +24,7 @@
     <h1>Free one photon</h1>
     <div class="tools">
       <button class="ghost" id="snd" aria-pressed="false">Sound off</button>
-      <button class="ghost" id="how">Is this real?</button>
+      <button class="ghost" id="how">What is this?</button>
     </div>
   </header>
 
@@ -54,6 +54,7 @@
     </div>
     <div class="end" id="p-end" hidden>
       <p class="big">It reached you.</p>
+      <p id="rare" hidden><strong id="rare-name"></strong> <span id="rare-odds"></span></p>
       <p id="sum"></p>
       <div class="row"><button class="solid" id="again">Free the next photon</button><button class="ghost" id="copy">Copy my result</button></div>
     </div>
@@ -61,14 +62,29 @@
 </main>
 
 <dialog id="dlg" aria-labelledby="dlg-t">
-  <h2 id="dlg-t">Mostly real, and here is what isn't</h2>
-  <h3>From published science</h3>
+  <form method="dialog" id="dlg-f"></form>
+  <header>
+    <h2 id="dlg-t">What is this?</h2>
+    <button form="dlg-f" class="x" aria-label="Close">×</button>
+  </header>
+  <div class="scroll" tabindex="0">
+  <p>A small interactive simulation of light trying to get out of the Sun.</p>
+  <p>Light made deep inside the Sun can't fly straight out. It keeps bouncing in random directions, and needs about <strong>170,000 years</strong> to escape. After that, it reaches Earth in just 8 minutes.</p>
+  <h3>What to do</h3>
+  <ol>
+    <li><strong>Hold Push</strong> to make time run. Let go and it stops.</li>
+    <li><strong>Watch the photon wander.</strong> It may come close to the surface, then fall back in.</li>
+    <li><strong>When it breaks out,</strong> ride it to Earth and see how long it took.</li>
+  </ol>
+  <p>Drag to look around. Nobody can steer the photon, and every one takes a different path.</p>
+  <h3>Is this real?</h3>
+  <p>Mostly. This part comes from published science:</p>
   <ul>
     <li>The 0.9 mm average step and the 170,000 years come from <a href="https://ui.adsabs.harvard.edu/abs/1992ApJ...401..759M/abstract">Mitalas and Sills, 1992</a>. Older estimates ran from 3,000 to 30,000 years, and some modern ones are longer.</li>
     <li>170,000 years at the speed of light, cut into 0.9 mm steps, is about 1.8 million billion billion bounces. The opening shows that real pace.</li>
     <li>On the ride, the Sun, Earth and distances are at true scale. That is why Earth stays a dot until the end.</li>
   </ul>
-  <h3>What we changed</h3>
+  <h3>What we simplified</h3>
   <ul>
     <li><strong>We speed up time. We never steer the light.</strong> Every direction is random, and nothing pulls the photon outward. It can take any time to get out.</li>
     <li>The average, about 170,000 years, comes from research. The spread between photons comes from our simplified model, which treats the Sun as the same all the way through. The real Sun is far denser in the middle.</li>
@@ -78,7 +94,8 @@
     <li>The Sun isn't see-through, and the photon and the particles around it are drawn far too large.</li>
     <li>The lengths of time in the captions are approximate.</li>
   </ul>
-  <form method="dialog"><button>Back to the Sun</button><button class="link" id="replay" value="replay">Watch the opening again</button></form>
+  </div>
+  <footer><button form="dlg-f">Back to the Sun</button><button form="dlg-f" class="link" id="replay" value="replay">Watch the opening again</button></footer>
 </dialog>
 </body>
 </html>

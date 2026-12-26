@@ -44,6 +44,8 @@ export const MAX_MARKS = 200;
 export const saved = {
   /** The visitor has been through the opening. */
   seen: false,
+  /** The visitor wants sound. */
+  sound: false,
   /** Photons freed on this device, ever. */
   freed: 0,
   fastest: 0,
@@ -57,6 +59,7 @@ const isPoint = (p: unknown): p is Point => Array.isArray(p) && p.length === 3 &
 try {
   const o = JSON.parse(localStorage.getItem(KEY)!);
   saved.seen = o.seen === true;
+  saved.sound = o.sound === true;
   for (const k of ["freed", "fastest", "slowest"] as const) if (Number.isFinite(o[k]) && o[k] > 0) saved[k] = o[k];
   if (Array.isArray(o.marks)) saved.marks = o.marks.filter(isPoint).slice(-MAX_MARKS);
 } catch {}

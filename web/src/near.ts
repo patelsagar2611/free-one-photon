@@ -6,12 +6,17 @@ export type Miss = { at: Point; gap: number };
 
 /** It has to get this far out to count, and then fall back this much. */
 const CLOSE = 0.9, FELL = 0.1;
+/**
+ * A near miss is remembered for this many seconds. Until then only a closer one replaces it, so a
+ * great miss isn't wiped out by an ordinary one. After that, anything counts again.
+ */
+export const REMEMBER = 18;
 
 export const near = {
   /** Distance from the centre, 0 to 1. */
   r: 0,
   misses: [] as Miss[],
-  /** Seconds since the latest miss. */
+  /** Seconds since the miss that is remembered. */
   age: Infinity,
   /** The latest long fall: how far, and seconds since. */
   lost: 0,
@@ -42,7 +47,8 @@ export function follow(p: Point) {
     peak = r;
     peakAt = p;
   } else if (r < peak - FELL) {
-    if (peak >= CLOSE) {
+    const last = near.misses[near.misses.length - 1];
+    if (peak >= CLOSE && (!last || near.age > REMEMBER || 1 - peak < last.gap)) {
       near.misses.push({ at: peakAt, gap: 1 - peak });
       near.age = 0;
     }

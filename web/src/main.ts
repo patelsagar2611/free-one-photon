@@ -1,6 +1,8 @@
 // Starts everything and runs the frame loop.
+import { FLAG_ENABLED } from "@free-one-photon/shared/limits";
 import { draw, pace } from "./scene/draw";
 import * as solo from "./solo";
+import { listen } from "./score";
 import { S, saved } from "./state";
 import { tick } from "./story";
 import { bounce, look } from "./ui";
@@ -8,10 +10,17 @@ import { bounce, look } from "./ui";
 let last = performance.now();
 let clock = 0;
 
+/** The flag experiment. Its code is only loaded when it is switched on. */
+let flag: typeof import("./flag") | null = null;
+const wanted = new URLSearchParams(location.search).get("flag");
+if (wanted === "1" || (wanted !== "0" && FLAG_ENABLED)) import("./flag").then((m) => (flag = m));
+
 function step(dt: number, elapsed = dt) {
   clock += dt;
   tick(dt, elapsed);
+  listen(dt);
   draw(clock, dt);
+  flag?.frame();
 }
 
 function loop(now: number) {

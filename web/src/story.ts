@@ -1,5 +1,6 @@
 // The order of things: opening, round, escape, ride, result, next photon.
 import { AVERAGE_YEARS } from "@free-one-photon/shared/physics";
+import { rarity } from "@free-one-photon/shared/rarity";
 import { $, calm } from "./dom";
 import { S, remember, roundQueue, save, saved } from "./state";
 import { resetHead } from "./scene/beside";
@@ -8,7 +9,6 @@ import { board, boarding } from "./scene/ride";
 import { resetSky } from "./scene/sky";
 import { clearPath, showMarks } from "./scene/sun";
 import { nextRound, round, run } from "./solo";
-import { ping } from "./sound";
 import { flash, look, nf, readout, roughly, say, up } from "./ui";
 
 /* ---------- opening ---------- */
@@ -41,10 +41,9 @@ function escape() {
   remember({ years: round.years, taps: round.taps, exit: round.pos });
   showMarks();
   say("esc", "It's out!");
-  say("esc2", `After ${roughly(round.years)} years. Next stop, Earth.`);
+  say("esc2", `After ${roughly(round.years)} years. ${rareWords() || "Next stop, Earth."}`);
   $("p-escape").style.opacity = "1";
   look();
-  ping(784);
 }
 
 /* ---------- the ride to Earth ---------- */
@@ -110,6 +109,23 @@ $("land").onclick = arrive;
 /* ---------- the result ---------- */
 let sum = "";
 
+/** "Only 1 photon in 400 takes this long.", or nothing for an ordinary one. */
+function rareWords() {
+  const r = rarity(round.years);
+  if (!r) return "";
+  return `Only 1 photon in ${nf(r.oneIn)} ${r.kind === "slow" ? "takes this long" : "gets out this fast"}.`;
+}
+
+/** Shows the badge above the result, if this photon earned one. */
+function badge() {
+  const r = rarity(round.years);
+  $("rare").hidden = !r;
+  if (!r) return;
+  const how = r.oneIn >= 100 ? "Extremely rare" : r.oneIn >= 20 ? "Rare" : "Unusual";
+  say("rare-name", `${how} ${r.kind} photon`);
+  say("rare-odds", rareWords());
+}
+
 /** Compares this photon with the ones before it, so call it before remembering this one. */
 function summary() {
   const y = round.years, taps = `${nf(round.taps)} ${round.taps === 1 ? "tap" : "taps"}`;
@@ -132,10 +148,10 @@ function arrive() {
     S.mode = "end";
     S.done = false;
     say("sum", sum);
+    badge();
     resetSky();
     look();
-    ping(784);
-  });
+    });
 }
 
 $("again").onclick = () => {
@@ -146,7 +162,7 @@ $("again").onclick = () => {
 };
 
 $("copy").onclick = async () => {
-  const t = `I freed a photon from the Sun. It took ${roughly(round.years)} years. The average is about ${nf(AVERAGE_YEARS)}. ${location.origin + location.pathname}`;
+  const t = `I freed a photon from the Sun. It took ${roughly(round.years)} years. ${rareWords() || `The average is about ${nf(AVERAGE_YEARS)}.`} ${location.origin + location.pathname}`;
   try {
     await navigator.clipboard.writeText(t);
     say("copy", "Copied");

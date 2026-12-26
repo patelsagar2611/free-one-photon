@@ -14,7 +14,8 @@ import { dots, halo, photon, place, raw } from "./sprites";
 import { Trail } from "./trail";
 
 /** The Sun from outside, and what is drawn over everything: the path and the photon. */
-const scene = new T.Scene(), over = new T.Scene();
+const scene = new T.Scene();
+export const over = new T.Scene();
 
 /** Stars all around, half of them gathered into a band like the Milky Way. */
 export const stars = (() => {

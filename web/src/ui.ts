@@ -2,15 +2,16 @@
 import { INTRO_TAPS } from "@free-one-photon/shared/limits";
 import { hop } from "@free-one-photon/shared/physics";
 import { $, calm } from "./dom";
-import { S, dist, queue, type Mode } from "./state";
+import { S, dist, queue, save, saved, type Mode } from "./state";
 import { resetView } from "./scene/camera";
 import { R } from "./scene/gl";
-import { near } from "./near";
+import { rarity } from "@free-one-photon/shared/rarity";
+import { REMEMBER, near } from "./near";
 import { addLabel } from "./scene/labels";
 import { gas } from "./scene/follow";
 import { head } from "./scene/sun";
 import { moving, round, tap, years } from "./solo";
-import { ping, toggleSound } from "./sound";
+import { chime, click, pluck, setSound, sounding } from "./sound";
 
 const OUT = 1.79e24; // bounces to get out of the Sun
 const YEAR = 3.156e7; // seconds
@@ -63,16 +64,17 @@ const CAPTIONS: [years: number, text: string][] = [
 function introWords() {
   const pace = OUT / CPS / YEAR; // years to get out, tapping 5 times a second
   const mm = nf(dist() * 1e3, 1);
-  say("dist", mm + " mm");
-  say("sub", "from the centre of the Sun");
-  say("cmp", S.n ? "" : "Each tap is one real bounce: 0.9 mm in a random direction.");
-  say("f1", count(S.n, "bounce"));
-  say("f2", nf(SUN_KM) + " km to go");
+  // the first words anyone reads: what this is, and what to do
+  say("dist", S.n ? mm + " mm" : "Help it out");
+  say("sub", S.n ? "from the centre of the Sun" : "This is one photon of light, stuck deep inside the Sun.");
+  say("cmp", S.n ? "" : "Light needs about 170,000 years to get out, and then only 8 minutes to reach you.");
+  say("f1", S.n ? count(S.n, "bounce") : "");
+  say("f2", S.n ? nf(SUN_KM) + " km to go" : "");
   say("f3", "");
   say(
     "eta",
     S.n < INTRO_TAPS
-      ? "This is light, deep inside the Sun. Help it get out."
+      ? S.n ? "Each tap is one real bounce: 0.9 mm in a random direction." : "Tap Bounce to push it."
       : `You've moved about ${mm} mm. At this pace you'd need ${words(pace)} years. Everyone on Earth tapping together would still need ${words(pace / EVERYONE)}.`,
   );
 }
@@ -89,11 +91,16 @@ function roundWords() {
   say("f2", `Furthest: ${km(round.furthest)}`);
   say("f3", `Surface: ${nf(SUN_KM)} km`);
   const last = near.misses[near.misses.length - 1];
-  const fell = near.fallAge < 3.5;
-  $("eta").classList.toggle("shout", fell || (!!last && near.age < 4));
-  if (fell) say("eta", `It fell back ${km(near.lost)}.`);
-  else if (last && near.age < 4) say("eta", `So close! Missed by ${km(last.gap)}.`);
-  else say("eta", !round.taps ? "Hold the button to run time. Drag to look around the Sun." : moving ? "Time is running." : "Time has stopped. Tap to start it again.");
+  // a near miss gets its moment first, and then a fall
+  const close = !!last && near.age < 5, fell = !close && near.fallAge < 7, rare = rarity(years);
+  $("eta").classList.toggle("shout", fell || close);
+  if (close) say("eta", `So close! Missed by ${km(last.gap)}.`);
+  else if (fell) say("eta", `It fell back ${km(near.lost)}.`);
+  else if (!round.taps) say("eta", "Hold the button to run time. Drag to look around the Sun.");
+  else if (!moving) say("eta", "Time has stopped. Tap to start it again.");
+  else if (last && near.age < REMEMBER) say("eta", `Near miss: only ${km(last.gap)} short.`);
+  else if (rare?.kind === "slow") say("eta", `You're on a rare one. Only 1 photon in ${nf(rare.oneIn)} takes this long.`);
+  else say("eta", "Time is running.");
 }
 
 export function readout() {
@@ -145,7 +152,7 @@ export function flash(then: () => void) {
 /* ---------- tapping ---------- */
 export function bounce() {
   if (S.mode === "round") {
-    if (tap()) ping();
+    tap();
     return;
   }
   if (S.mode !== "intro" || S.n >= INTRO_TAPS) return;
@@ -155,7 +162,7 @@ export function bounce() {
   S.z += d[2];
   S.n++;
   queue.push([S.x, S.y, S.z]);
-  ping();
+  pluck();
   if (S.n < INTRO_TAPS) {
     readout();
     return;
@@ -222,15 +229,30 @@ addEventListener("keyup", (e) => {
 addEventListener("blur", up);
 
 /* ---------- the other controls ---------- */
-$("snd").onclick = () => {
-  const on = toggleSound();
-  say("snd", on ? "Sound on" : "Sound off");
-  $("snd").setAttribute("aria-pressed", String(on));
-  ping();
+const showSound = () => {
+  say("snd", saved.sound ? "Sound on" : "Sound off");
+  $("snd").setAttribute("aria-pressed", String(saved.sound));
 };
+showSound();
+$("snd").onclick = () => {
+  saved.sound = setSound(!saved.sound);
+  save();
+  showSound();
+  if (saved.sound) setTimeout(() => chime(8), 150);
+};
+// Someone who left the sound on hears it again from their first tap or key press, as browsers allow
+for (const t of ["pointerdown", "pointerup", "keydown"])
+  addEventListener(t, (e) => {
+    if (saved.sound && !sounding() && !$("snd").contains(e.target as Node)) setSound(true);
+  });
+addEventListener("click", (e) => {
+  const b = (e.target as Element).closest?.("button");
+  if (b && b.id !== "bounce" && b.id !== "snd") click();
+});
 $("how").onclick = () => {
   up();
   $("replay").hidden = S.mode !== "round";
   $<HTMLDialogElement>("dlg").returnValue = "";
   $<HTMLDialogElement>("dlg").showModal();
+  $("dlg").querySelector(".scroll")!.scrollTop = 0;
 };
