@@ -45,15 +45,15 @@ export const say = (id: string, text: string) => {
   if (el.textContent !== text) el.textContent = text;
 };
 
-/* ---------- captions: how long is that? ---------- */
+/* ---------- captions: how long is that? The sources are in section 5 of the design document ---------- */
 const CAPTIONS: [years: number, text: string][] = [
   [0, "Light made in the Sun's core starts its way out."],
-  [4_400, "As long as from Lothal's busy days to now."],
+  [4_400, "As long as since the Indus port of Lothal, in India, was new."],
   [11_700, "As long as from the end of the ice age to now."],
   [20_000, "As long as from the coldest part of the ice age to now."],
   [40_000, "As long as since the last Neanderthals."],
   [51_200, "As long as since the oldest known picture that tells a story."],
-  [74_000, "As long as since the Toba volcano covered India in ash."],
+  [74_000, "As long as since the Toba volcano dropped ash across India."],
   [125_000, "As long as since hippos swam in the Thames."],
   [170_000, "The average photon is out by now. This one isn't."],
   [300_000, "As long as there have been people like us."],
