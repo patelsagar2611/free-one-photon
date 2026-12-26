@@ -5,6 +5,7 @@
   "type": "module",
   "workspaces": [
     "web",
+    "server",
     "shared"
   ],
   "engines": {

@@ -1,5 +1,6 @@
 // Starts everything and runs the frame loop.
 import { icon } from "./badges";
+import { countVisit } from "./count";
 import { frame as drawFlag } from "./flag";
 import { draw, pace } from "./scene/draw";
 import * as solo from "./solo";
@@ -38,4 +39,5 @@ Object.assign(window, { game: { S, saved, solo, step, bounce, look } });
 if (saved.seen) S.mode = "round";
 look();
 icon();
+countVisit();
 requestAnimationFrame(loop);

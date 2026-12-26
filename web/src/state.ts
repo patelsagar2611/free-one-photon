@@ -65,6 +65,10 @@ export const saved = {
   shown: 0,
   /** The flag has introduced itself. */
   flagTold: false,
+  /** The day of the latest visit, for counting. */
+  visited: "",
+  /** The latest photon whose first push was counted. */
+  started: 0,
 };
 export const history = (): History => saved;
 
@@ -79,6 +83,8 @@ try {
   saved.total = Number.isFinite(o.total) ? o.total : saved.freed > 1 ? saved.fastest + saved.slowest : saved.fastest;
   if (Number.isFinite(o.shown)) saved.shown = o.shown;
   saved.flagTold = o.flagTold === true;
+  if (/^\d{4}-\d\d-\d\d$/.test(o.visited)) saved.visited = o.visited;
+  if (Number.isFinite(o.started)) saved.started = o.started;
   for (const id of BADGES) if (/^\d{4}-\d\d-\d\d$/.test(o.badges?.[id])) saved.badges[id] = o.badges[id];
   if (Array.isArray(o.unseen)) saved.unseen = BADGES.filter((id) => o.unseen.includes(id) && saved.badges[id]);
   if (Array.isArray(o.marks)) saved.marks = o.marks.filter(isPoint).slice(-MAX_MARKS);

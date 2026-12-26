@@ -1,0 +1,16 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "free-one-photon",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [{ "name": "PHOTON", "class_name": "PhotonRoom" }]
+  },
+  // The free plan only allows objects that store their data in SQLite
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PhotonRoom"] }],
+  // Logs would hold visitors' addresses, so keep none
+  "observability": { "enabled": false },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://patelsagar2611.github.io"
+  }
+}

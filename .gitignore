@@ -2,6 +2,8 @@ node_modules/
 dist/
 .wrangler/
 *.log
+.dev.vars*
+worker-configuration.d.ts
 .DS_Store
 
 # Working notes, kept on this computer only

@@ -2,8 +2,9 @@
 import { AVERAGE_YEARS } from "@free-one-photon/shared/physics";
 import { earned, earnedSoFar } from "@free-one-photon/shared/badges";
 import { rarity } from "@free-one-photon/shared/rarity";
+import { count } from "./count";
 import { $, calm } from "./dom";
-import { award, awardNow, icon, newRoundBadges, showEarned } from "./badges";
+import { award, awardNow, icon, newRoundBadges, roundBadges, showEarned } from "./badges";
 import { guess } from "./flag";
 import { S, history, remember, roundQueue, save, saved } from "./state";
 import { resetHead, startJoin } from "./scene/beside";
@@ -17,6 +18,7 @@ import { canShare, flash, look, nf, readout, roughly, say, share, up } from "./u
 
 /* ---------- opening ---------- */
 $("speed").onclick = () => {
+  if (!saved.seen) count({ type: "opening" });
   saved.seen = true;
   save();
   const start = () => {
@@ -53,7 +55,10 @@ function escape() {
   S.e = 0;
   sum = summary();
   remember({ years: round.years, taps: round.taps, exit: round.pos });
-  award(earned(story, round.years, history(), guess(round.pos)));
+  const flag = guess(round.pos);
+  award(earned(story, round.years, history(), flag));
+  // now, and not after the ride, or anyone who leaves during it would be missed
+  count({ type: "round", nth: saved.freed, years: round.years, taps: round.taps, badges: roundBadges(), flagOff: flag && flag.off });
   showMarks();
   say("esc", "It's out!");
   say("esc2", `After ${roughly(round.years)} years. ${rareWords() || "Next stop, Earth."}`);
@@ -119,7 +124,7 @@ function rideTick(dt: number) {
 }
 
 $("real").onclick = () => setReal(!real);
-$("land").onclick = arrive;
+$("land").onclick = () => arrive(true);
 
 /* ---------- the result ---------- */
 let sum = "";
@@ -156,9 +161,10 @@ function summary() {
   return `${first} Your ${n} photons have taken from ${roughly(saved.fastest)} to ${roughly(saved.slowest)} years.`;
 }
 
-function arrive() {
+function arrive(skipped = false) {
   if (S.mode !== "ride" || S.done) return;
   S.done = true;
+  count({ type: "ride", nth: saved.freed, how: skipped ? "skipped" : real ? "real" : "watched" });
   flash(() => {
     S.mode = "end";
     S.done = false;
@@ -181,7 +187,10 @@ $("again").onclick = () => {
   icon();
 };
 
-$("copy").onclick = () => share($("copy"), `I freed a photon from the Sun. It took ${roughly(round.years)} years. ${rareWords() || `The average is about ${nf(AVERAGE_YEARS)}.`}`);
+$("copy").onclick = () => {
+  count({ type: "share", what: "result" });
+  share($("copy"), `I freed a photon from the Sun. It took ${roughly(round.years)} years. ${rareWords() || `The average is about ${nf(AVERAGE_YEARS)}.`}`);
+};
 if (canShare) say("copy", "Share my result");
 
 /** Moves the story on. dt is for the animations, and never jumps. elapsed is the real time that passed. */

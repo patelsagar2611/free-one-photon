@@ -1,6 +1,7 @@
 // Buttons, words and panels. All visible text lives here, in story.ts and in index.html.
 import { INTRO_TAPS } from "@free-one-photon/shared/limits";
 import { hop } from "@free-one-photon/shared/physics";
+import { countStart } from "./count";
 import { $, calm } from "./dom";
 import { S, dist, queue, save, saved, type Mode } from "./state";
 import { resetView } from "./scene/camera";
@@ -156,6 +157,7 @@ export function flash(then: () => void) {
 export function bounce() {
   if (S.mode === "round") {
     tap();
+    countStart();
     return;
   }
   if (S.mode !== "intro" || S.n >= INTRO_TAPS) return;

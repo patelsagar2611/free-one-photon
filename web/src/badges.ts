@@ -1,5 +1,6 @@
 // The badge collection: words, pictures, and the screens that show them. The rules are in shared/badges.ts.
 import { BADGES, earnedByHistory, sides, type BadgeId } from "@free-one-photon/shared/badges";
+import { count } from "./count";
 import { $, calm } from "./dom";
 import { S, history, save, saved } from "./state";
 import { medalSound } from "./sound";
@@ -62,6 +63,7 @@ export function medal(id: BadgeId, got = true) {
 /** Badges earned since this round began. */
 let round: BadgeId[] = [];
 export const newRoundBadges = () => (round = []);
+export const roundBadges = () => [...round];
 
 const today = () => new Date().toLocaleDateString("en-CA"); // 2026-12-26, in the visitor's own time zone
 
@@ -173,6 +175,7 @@ addEventListener("click", (e) => {
   const b = (e.target as Element).closest?.<HTMLElement>("[data-share]");
   if (!b) return;
   const { name, how } = LIST[b.dataset.share as BadgeId];
+  count({ type: "share", what: "badge" });
   share(b, `I earned the "${name}" badge in Free One Photon. ${how}`);
 });
 
