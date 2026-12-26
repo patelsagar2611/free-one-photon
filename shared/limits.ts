@@ -27,3 +27,21 @@ export const FLAG_FROM = 4;
 export const FLAG_LOCK = 0.7;
 /** Real-pace taps before the opening offers to speed up time. */
 export const INTRO_TAPS = 10;
+
+/* ---------- the shared photon ---------- */
+/** Years in one push: 7 months. The same for everyone, always. */
+export const PUSH_YEARS = 7 / 12;
+/** The boost fills by this many years for each hour nobody pushes, until it's full. */
+export const BOOST_AN_HOUR = 1000;
+export const BOOST_FULL = 24_000;
+/** A smaller boost can't be used yet. This much is worth about a minute of holding. */
+export const BOOST_LEAST = 170;
+/** A pause this long, in seconds, counts as nobody pushing. */
+export const QUIET_SECONDS = 10;
+/** Each badge makes a boost this much stronger, up to this many badges. */
+export const BADGE_BONUS = 0.05;
+export const BONUS_BADGES = 10;
+/** Even a small boost is shown for this many seconds. */
+export const BOOST_SECONDS_LEAST = 3;
+/** Five minutes of holding, for each person. */
+export const PUSHES_A_DAY = 1500;

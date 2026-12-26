@@ -85,11 +85,12 @@ ${table("Flags", [
   ["30 to 90", n("flag.90")],
   ["Further off", n("flag.far")],
 ])}
-${table("Badges earned", BADGES.map((b): [string, Cell] => [b, n(`badge.${b}`)]))}
+${table("Badges earned", BADGES.map((b): [string, Cell] => [b, n(`badge.${b}`)]), "Since counting began. Older ones are further down.")}
 <section><h2>Before counting began</h2><p>Sent once by each browser that had already played.</p><table><tbody>
 <tr><th scope="row">People</th><td>${nf(all.before ?? 0)}</td></tr>
 <tr><th scope="row">Photons they had freed</th><td>${nf(all["before.photons"] ?? 0)}</td></tr>
 ${GROUPS.map((g) => `<tr><th scope="row">Got as far as: ${PHOTON[g]}</th><td>${nf(all[`before.freed.${g}`] ?? 0)}</td></tr>`).join("")}
+${BADGES.filter((b) => all[`before.badge.${b}`]).map((b) => `<tr><th scope="row">Badge: ${b}</th><td>${nf(all[`before.badge.${b}`])}</td></tr>`).join("")}
 </tbody></table></section>
 <section><h2>Day by day</h2><table><thead><tr><th scope="col">Day</th><th scope="col">Visits</th><th scope="col">First visits</th><th scope="col">Photons</th></tr></thead><tbody>
 ${days.map(({ day, totals: t }) => `<tr><th scope="row">${day}</th><td>${nf(t.visit ?? 0)}</td><td>${nf(t["visit.first"] ?? 0)}</td><td>${nf(t.round ?? 0)}</td></tr>`).join("") || '<tr><th scope="row">Nothing yet</th><td></td><td></td><td></td></tr>'}
