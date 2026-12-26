@@ -92,16 +92,22 @@ export function awardNow(ids: BadgeId[]) {
 }
 
 /* ---------- where they show ---------- */
+const LEGENDS = BADGES.filter((id) => LIST[id].group === "legend");
 const have = (ids: readonly BadgeId[]) => ids.filter((id) => saved.badges[id]).length;
 
-/** The button at the side is always there. It shows how many you have, and lights up when there's a new one. */
+/**
+ * The button at the side is always there. It shows how many you have, and lights up when there's a new one.
+ * Legends are an extra, so they get a star of their own, and only once you have one.
+ */
 export function icon() {
-  const n = saved.unseen.length, all = `${have(MAIN)}/${MAIN.length}`;
+  const n = saved.unseen.length, l = have(LEGENDS), all = `${have(MAIN)}/${MAIN.length}`;
   $("medal").classList.toggle("fresh", n > 0);
   $("medal-n").hidden = !n;
   say("medal-n", String(n));
   say("medal-all", all);
-  $("medal").setAttribute("aria-label", `Your badges: ${have(MAIN)} of ${MAIN.length}${n ? `, ${n} new` : ""}`);
+  $("medal-l").hidden = !l;
+  say("medal-l", `★${l}`);
+  $("medal").setAttribute("aria-label", `Your badges: ${have(MAIN)} of ${MAIN.length}${l ? `, and ${l} of ${LEGENDS.length} legends` : ""}${n ? `, ${n} new` : ""}`);
 }
 
 /** The first few times, open the collection by itself, so people know it exists. */
@@ -139,9 +145,9 @@ const day = (d: string) => new Date(d + "T12:00").toLocaleDateString("en-GB", { 
 /** Opens the whole collection. */
 export function show() {
   clearTimeout(opening);
-  const fresh = new Set(saved.unseen), legends = BADGES.filter((id) => LIST[id].group === "legend");
+  const fresh = new Set(saved.unseen);
   $("badge-list").innerHTML =
-    `<p>You have <strong>${have(MAIN)} of ${MAIN.length}</strong> badges and <strong>${have(legends)} of ${legends.length}</strong> legends.</p>` +
+    `<div class="tally"><p><strong>${have(MAIN)} of ${MAIN.length}</strong>badges</p><p class="gold"><strong>★ ${have(LEGENDS)} of ${LEGENDS.length}</strong>legends. Very rare, and not needed for the full set.</p></div>` +
     GROUPS.map(
       ([g, name]) =>
         `<section class="${g}"><h3>${name}</h3>${g === "legend" ? "<p>Much harder to get. Lightning and Ancient usually take over 100 photons.</p>" : ""}<ul class="medals">` +
