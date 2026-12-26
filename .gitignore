@@ -3,3 +3,7 @@ dist/
 .wrangler/
 *.log
 .DS_Store
+
+# Working notes, kept on this computer only
+Docs/
+CLAUDE.md
