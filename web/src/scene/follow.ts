@@ -2,7 +2,9 @@
 import { Vector3 } from "three";
 import { calm } from "../dom";
 import { S, type Point } from "../state";
-import { idle, type Orbit } from "./camera";
+import { easeZoom, idle, ownZoom, type Orbit } from "./camera";
+import { moving } from "../solo";
+import { join } from "./beside";
 
 /** A value that eases towards a target, speeding up and slowing down gently, so it never jerks. */
 class Glide {
@@ -48,6 +50,9 @@ const CLEARS = 0.55, FILLS = 0.4, GAS_SECONDS = 0.55;
 /** With reduced motion, the camera stays put and shows the whole Sun. */
 const following = !calm;
 
+/** The Sun fills the screen with gas, so words on it should be dark. Zoomed out by hand, there is dark space behind them. */
+export const bright = () => gas > 0.5 && ownZoom() < 1.25;
+
 export function resetFollow() {
   for (const g of [px, py, pz, out, turn, tilt]) g.set(0);
   target.set(0, 0, 0);
@@ -76,6 +81,9 @@ export function follow(o: Orbit, at: Point, dt: number) {
   const beside = 1 - ease((out.value - 0.38) / 0.37);
   target.copy(smooth).multiplyScalar(0.3 + 0.7 * beside + (0.48 - 0.7 * beside) * ease(e / 1.8));
   if (!on && !e) target.set(0, 0, 0);
+
+  // Look around as you like while time stands still. Once it runs, the zoom is ours again
+  if (moving || e || join.k) easeZoom(dt);
 
   // Never turn against someone who is dragging.
   if (!idle(2000)) {

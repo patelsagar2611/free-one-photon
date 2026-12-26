@@ -1,5 +1,6 @@
 // Starts everything and runs the frame loop.
-import { FLAG_ENABLED } from "@free-one-photon/shared/limits";
+import { icon } from "./badges";
+import { frame as drawFlag } from "./flag";
 import { draw, pace } from "./scene/draw";
 import * as solo from "./solo";
 import { listen } from "./score";
@@ -10,17 +11,16 @@ import { bounce, look } from "./ui";
 let last = performance.now();
 let clock = 0;
 
-/** The flag experiment. Its code is only loaded when it is switched on. */
-let flag: typeof import("./flag") | null = null;
-const wanted = new URLSearchParams(location.search).get("flag");
-if (wanted === "1" || (wanted !== "0" && FLAG_ENABLED)) import("./flag").then((m) => (flag = m));
+/** An open popup holds the escape and the ride still. A round needs no help: it stops when nobody pushes. */
+const held = () => (S.mode === "escape" || S.mode === "ride") && !!document.querySelector("dialog[open]");
 
 function step(dt: number, elapsed = dt) {
+  if (held()) return;
   clock += dt;
   tick(dt, elapsed);
   listen(dt);
   draw(clock, dt);
-  flag?.frame();
+  drawFlag();
 }
 
 function loop(now: number) {
@@ -37,4 +37,5 @@ Object.assign(window, { game: { S, saved, solo, step, bounce, look } });
 // The opening is only for a first visit
 if (saved.seen) S.mode = "round";
 look();
+icon();
 requestAnimationFrame(loop);

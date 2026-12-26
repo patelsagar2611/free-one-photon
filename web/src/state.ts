@@ -1,4 +1,5 @@
 // The photon, what is on screen, and what is remembered between visits.
+import { BADGES, type History } from "@free-one-photon/shared/badges";
 import type { Vec } from "@free-one-photon/shared/physics";
 
 export type Point = Vec;
@@ -15,6 +16,8 @@ export const S = {
   x: 0,
   y: 0,
   z: 0,
+  /** This round carries straight on from the opening. */
+  joined: false,
   /** Seconds since the photon got out. */
   e: 0,
   /** The ride: share of the distance to Earth, and share of the animation, 0 to 1. */
@@ -52,7 +55,18 @@ export const saved = {
   slowest: 0,
   /** Where the latest ones came out. */
   marks: [] as Point[],
+  /** Years passed inside the Sun, for every photon freed here. */
+  total: 0,
+  /** Badges, and the day each was earned. */
+  badges: {} as Record<string, string>,
+  /** Badges they haven't looked at yet. */
+  unseen: [] as string[],
+  /** How often the collection has opened by itself. */
+  shown: 0,
+  /** The flag has introduced itself. */
+  flagTold: false,
 };
+export const history = (): History => saved;
 
 const isPoint = (p: unknown): p is Point => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
 
@@ -61,6 +75,12 @@ try {
   saved.seen = o.seen === true;
   saved.sound = o.sound === true;
   for (const k of ["freed", "fastest", "slowest"] as const) if (Number.isFinite(o[k]) && o[k] > 0) saved[k] = o[k];
+  // before totals were kept, the fastest and the slowest are all we know for certain
+  saved.total = Number.isFinite(o.total) ? o.total : saved.freed > 1 ? saved.fastest + saved.slowest : saved.fastest;
+  if (Number.isFinite(o.shown)) saved.shown = o.shown;
+  saved.flagTold = o.flagTold === true;
+  for (const id of BADGES) if (/^\d{4}-\d\d-\d\d$/.test(o.badges?.[id])) saved.badges[id] = o.badges[id];
+  if (Array.isArray(o.unseen)) saved.unseen = BADGES.filter((id) => o.unseen.includes(id) && saved.badges[id]);
   if (Array.isArray(o.marks)) saved.marks = o.marks.filter(isPoint).slice(-MAX_MARKS);
 } catch {}
 
@@ -72,6 +92,7 @@ export const save = () => {
 
 export function remember({ years, exit }: Escape) {
   saved.freed++;
+  saved.total += years;
   saved.fastest = saved.fastest ? Math.min(saved.fastest, years) : years;
   saved.slowest = Math.max(saved.slowest, years);
   saved.marks.push(exit.map((v) => +v.toFixed(4)) as Point);

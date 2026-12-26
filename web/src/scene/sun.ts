@@ -5,7 +5,7 @@ import { calm } from "../dom";
 import { follow as watch, near, resetNear } from "../near";
 import { S, roundQueue, saved, type Point } from "../state";
 import { aim, type Orbit } from "./camera";
-import { drawParticles, preparePicture } from "./beside";
+import { drawOldTrail, drawParticles, join, preparePicture, toSun } from "./beside";
 import { distance, follow, gas, resetFollow, target } from "./follow";
 import { NOISE, U, cam, win } from "./gl";
 import { pin } from "./labels";
@@ -107,17 +107,17 @@ core.renderOrder = -0.5;
  * The gas fills exactly the shape of the Sun. It's painted on the far side of the ball, so from inside
  * it's all around you, and from outside it ends at the Sun's edge.
  */
-const gasA = { value: 0 };
+const gasA = { value: 0 }, rim = { value: 1 };
 const filling = new T.Mesh(
   ball,
   new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: T.BackSide,
-    uniforms: { ...U, ...hot, uM: gasPicture, uA: gasA },
+    uniforms: { ...U, ...hot, uM: gasPicture, uA: gasA, uRim: rim },
     vertexShader: shellVS,
     fragmentShader:
-      "varying vec3 vO,vN,vV;uniform vec2 uRes;uniform sampler2D uM;uniform float uA;void main(){float m=abs(dot(normalize(vN),normalize(vV)));vec3 c=texture2D(uM,gl_FragCoord.xy/uRes).rgb;c=mix(c,vec3(.95,.36,.06),.75*pow(1.-m,2.5));gl_FragColor=vec4(c,uA);}",
+      "varying vec3 vO,vN,vV;uniform vec2 uRes;uniform sampler2D uM;uniform float uA,uRim;void main(){float m=abs(dot(normalize(vN),normalize(vV)));vec3 c=texture2D(uM,gl_FragCoord.xy/uRes).rgb;c=mix(c,vec3(.95,.36,.06),.75*uRim*pow(1.-m,2.5));gl_FragColor=vec4(c,uA);}",
   }),
 );
 filling.renderOrder = 0.7;
@@ -192,6 +192,9 @@ function advance(dt: number) {
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** How long the opening takes to turn into the round. */
+const JOIN_SECONDS = 1.8;
+
 /** 0 deep inside, 1 at the surface. Smoothed, so it doesn't flicker with every step. */
 let close = 0;
 
@@ -241,6 +244,11 @@ export function drawSun(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
     beam.set(2, (i) => (i ? at : exit));
   }
   follow(o, at, dt);
+  // the opening is still turning into the round
+  join.k = Math.max(0, join.k - dt / JOIN_SECONDS);
+  const k = ease(join.k);
+  if (k) at = at.map((v, i) => v + toSun(join.from[i]) * k) as Point;
+  rim.value = 1 - k;
   burst.visible = e > 0 && e < 1.6 && !calm;
   burst.material.uniforms.uA.value = Math.min(1, e / 1.6);
   beam.m.visible = e > 0.1;
@@ -251,11 +259,18 @@ export function drawSun(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
 
   route.set(path.length + 1, (i) => path[i] ?? head);
   place(light, at);
-  light.material.uniforms.uSize.value = 120 + 8 * Math.sin(t * 3);
+  light.material.uniforms.uSize.value = 120 + 30 * k + 8 * Math.sin(t * 3);
 
   const keep = o.d;
-  o.d *= distance() / 3.9;
-  aim(o, target, W < 640 ? 0.94 : W < 900 ? 1.2 : 0.98, W < 640 ? -0.05 : W < 900 ? -0.03 : 0.05, W < 900 ? 0 : 0.08);
+  o.d *= (distance() / 3.9) * mix(1, 6.4 / 6.3, k);
+  // with k at 1, exactly the opening's picture
+  aim(
+    o,
+    target,
+    mix(W < 640 ? 0.94 : W < 900 ? 1.2 : 0.98, W > 640 && W < 900 ? 1.15 : 1, k),
+    mix(W < 640 ? -0.05 : W < 900 ? -0.03 : 0.05, W < 640 ? -0.06 : W < 900 ? -0.04 : 0.11, k),
+    mix(W < 900 ? 0 : 0.08, W < 900 ? 0.1 : 0.05, k),
+  );
   o.d = keep;
   route.middle = cam.position.length();
   R.setClearColor("#150a26");
@@ -263,9 +278,10 @@ export function drawSun(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
   if (gas) preparePicture(R, target);
   R.render(scene, cam);
   if (gas) drawParticles(R, target, gas);
+  if (gas && k) drawOldTrail(R, target, k);
   R.render(over, cam);
   if (S.mode === "round") {
-    if (path.length < 2) pin("me", ...head);
+    if (path.length < 2) pin("me", ...at);
     else pin("start", 0, 0, 0);
   }
 }

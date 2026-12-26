@@ -19,12 +19,19 @@
 <div id="tags" aria-hidden="true"></div>
 <div id="flash"></div>
 
+<div id="side">
+  <div class="spot"><p class="hint" id="flag-hint" role="status" hidden></p><button id="flag-b" aria-label="Plant a flag" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 42V7"/><path class="f" d="M15 9l22 8.500L15 26z"/></svg></button></div>
+  <button id="medal"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 5l6 13M33 5l-6 13"/><circle cx="24" cy="30" r="12"/><path class="f" d="M24 23l2.200 4.600 5 .6-3.700 3.400 1 5L24 34.200l-4.500 2.400 1-5-3.700-3.400 5-.6z"/></svg><b id="medal-n" hidden></b><small id="medal-all"></small></button>
+</div>
+<div id="toast" role="status" hidden></div>
+
 <main class="hud">
   <header class="top">
     <h1>Free one photon</h1>
     <div class="tools">
-      <button class="ghost" id="snd" aria-pressed="false">Sound off</button>
+      <button class="ghost" id="snd" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l6 5V4L8 9z"/><path class="on" d="M17 8.500a5 5 0 0 1 0 7M19.500 5.500a9 9 0 0 1 0 13"/><path class="off" d="M17 9.500l5 5M22 9.500l-5 5"/></svg><span id="snd-t">Sound off</span></button>
       <button class="ghost" id="how">What is this?</button>
+      <button class="ghost" id="help-b" aria-label="Help"><span class="wide">Help</span><span class="thin">?</span></button>
     </div>
   </header>
 
@@ -55,6 +62,7 @@
     <div class="end" id="p-end" hidden>
       <p class="big">It reached you.</p>
       <p id="rare" hidden><strong id="rare-name"></strong> <span id="rare-odds"></span></p>
+      <ul id="earned" hidden></ul>
       <p id="sum"></p>
       <div class="row"><button class="solid" id="again">Free the next photon</button><button class="ghost" id="copy">Copy my result</button></div>
     </div>
@@ -70,13 +78,7 @@
   <div class="scroll" tabindex="0">
   <p>A small interactive simulation of light trying to get out of the Sun.</p>
   <p>Light made deep inside the Sun can't fly straight out. It keeps bouncing in random directions, and needs about <strong>170,000 years</strong> to escape. After that, it reaches Earth in just 8 minutes.</p>
-  <h3>What to do</h3>
-  <ol>
-    <li><strong>Hold Push</strong> to make time run. Let go and it stops.</li>
-    <li><strong>Watch the photon wander.</strong> It may come close to the surface, then fall back in.</li>
-    <li><strong>When it breaks out,</strong> ride it to Earth and see how long it took.</li>
-  </ol>
-  <p>Drag to look around. Nobody can steer the photon, and every one takes a different path.</p>
+  <p>You run the clock. Nobody can steer the photon, and every one takes a different path.</p>
   <h3>Is this real?</h3>
   <p>Mostly. This part comes from published science:</p>
   <ul>
@@ -95,7 +97,33 @@
     <li>The lengths of time in the captions are approximate.</li>
   </ul>
   </div>
-  <footer><button form="dlg-f">Back to the Sun</button><button form="dlg-f" class="link" id="replay" value="replay">Watch the opening again</button></footer>
+  <footer><button form="dlg-f">Back to the Sun</button><button type="button" class="link" id="to-help">How do I play?</button></footer>
+</dialog>
+
+<dialog id="help" aria-labelledby="help-t">
+  <form method="dialog" id="help-f"></form>
+  <header><h2 id="help-t">Help</h2><button form="help-f" class="x" aria-label="Close">×</button></header>
+  <div class="scroll" tabindex="0">
+  <ol>
+    <li><strong>Hold Push</strong> to run time. Let go and it stops. The space bar works too.</li>
+    <li><strong>Watch the photon.</strong> It wanders at random. It may nearly get out, then fall back in.</li>
+    <li><strong>When it breaks out,</strong> ride it to Earth, see how long it took, and free the next one.</li>
+  </ol>
+  <p>A round takes about a minute of holding, but it's all luck. Drag to look around. Scroll or pinch to zoom.</p>
+  <h3>Flag <small>from your 4th photon</small></h3>
+  <p>If you like, guess where the light will come out. Press the small flag at the side, then tap the Sun. You can move it until the photon is 70% of the way out.</p>
+  <h3>Badges</h3>
+  <p>There are 16 to collect, and 4 legends that are much harder. The medal at the side opens your collection, and lights up when you earn a new one. They are saved in this browser only, so clearing its data removes them.</p>
+  <p><button type="button" id="help-badges">See all badges</button></p>
+  </div>
+  <footer><button form="help-f">Back to the Sun</button><button form="help-f" class="link" id="replay" value="replay">Watch the opening again</button></footer>
+</dialog>
+
+<dialog id="badges" aria-labelledby="badges-t">
+  <form method="dialog" id="badges-f"></form>
+  <header><h2 id="badges-t">Your badges</h2><button form="badges-f" class="x" aria-label="Close">×</button></header>
+  <div class="scroll" id="badge-list" tabindex="0"></div>
+  <footer><button form="badges-f">Close</button></footer>
 </dialog>
 </body>
 </html>

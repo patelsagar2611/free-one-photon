@@ -25,7 +25,7 @@ const cloud = (offset: { value: T.Vector3 }) => {
   `uniform vec3 uO;uniform vec4 uBall;uniform float uT,uFade;uniform vec2 uRes;attribute float k;varying float vK,vF;void main(){vK=k;vec3 p=position+.18*vec3(sin(uT*.7+k*90.),cos(uT*.6+k*70.),sin(uT*.5+k*50.));
      p=mod(p-uO+7.,14.)-7.;vec4 v=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*v;float s=k<.42?.12+.1*fract(k*37.):.09;gl_PointSize=s*uRes.y*1.3/max(.4,-v.z);
      vF=smoothstep(7.,4.6,length(p))*smoothstep(.6,2.4,-v.z)*smoothstep(.35,1.1,length(p))*uFade*(uBall.w>0.?smoothstep(uBall.w,uBall.w*.94,length(p+uBall.xyz)):1.);}`,
-  { uO: offset, uFade: { value: 1 }, uBall: { value: new T.Vector4() } },
+  { uO: offset, uFade: { value: 1 }, uBall: { value: new T.Vector4(0, 0, 0, 0) } },
   );
   const p = raw(m, "position"), k = raw(m, "k");
   for (let i = 0; i < PARTICLES; i++) {
@@ -41,14 +41,53 @@ scene.add(motes, walk.m, rings, light);
 /* The same particles for the round. They stay where they are in the Sun while the camera moves past them. */
 const passed = { value: new T.Vector3() };
 const around = cloud(passed);
+around.geometry.dispose();
+around.geometry = motes.geometry;
 const aroundScene = new T.Scene().add(around);
 const eye = new T.PerspectiveCamera(42, 1, 0.01, 60);
 /** From Sun radii to the particles' own units. */
 const SCALE = 7;
 
+/**
+ * The opening turns into the round without a cut: the same gas, the same particles and the same photon.
+ * Only the trail changes. It shrinks into the photon, because ten bounces are nothing on the scale of the Sun.
+ */
+export const join = {
+  /** 1 is still the opening, 0 is the round. */
+  k: 0,
+  /** Where the photon was in the picture, in the particles' units. */
+  from: [0, 0, 0] as Point,
+  /** How far the opening had moved past the particles. */
+  shift: new T.Vector3(),
+};
+const old = new T.Scene();
+
+export function startJoin() {
+  join.k = 1;
+  join.from = head.map((v, i) => (v - centre.getComponent(i)) * zoom) as Point;
+  join.shift.copy(offset.value);
+}
+
+/** The trail of the opening, on its way to nothing. k: 1 to 0, eased. */
+export function drawOldTrail(R: T.WebGLRenderer, at: T.Vector3, k: number) {
+  const f = join.from, s = k * k * zoom;
+  old.add(walk.m);
+  walk.m.position.copy(at).multiplyScalar(-SCALE);
+  walk.alpha = Math.min(1, k * 4);
+  walk.set(trail.length + 1, (i) => (trail[i] ?? head).map((v, j) => f[j] * k + (v - head[j]) * s) as Point);
+  R.render(old, eye);
+  // give it back, for the next time the opening plays
+  walk.alpha = 1;
+  walk.m.position.set(0, 0, 0);
+  scene.add(walk.m);
+}
+
+/** From the particles' units to Sun radii. */
+export const toSun = (v: number) => v / SCALE;
+
 /** Gets the gas and its particles ready. at: what the camera looks at. */
 export function preparePicture(R: T.WebGLRenderer, at: T.Vector3) {
-  passed.value.copy(at).multiplyScalar(SCALE);
+  passed.value.copy(at).multiplyScalar(SCALE).add(join.shift);
   plasmaU.uOff.value.copy(passed.value);
   plasmaU.uKick.value = 0;
   paintGas(R);

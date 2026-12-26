@@ -1,9 +1,9 @@
-// EXPERIMENT: plant a flag where you think the light will come out. Everything about it is in this file.
-// To remove it: delete this file, its lines in main.ts, and FLAG_ENABLED and FLAG_LOCK in limits.ts.
-import { FLAG_LOCK } from "@free-one-photon/shared/limits";
+// The flag: guess where the light will come out. Optional, and it only appears after a few photons.
+import { angle, type Guess } from "@free-one-photon/shared/badges";
+import { FLAG_FROM, FLAG_LOCK } from "@free-one-photon/shared/limits";
 import * as T from "three";
 import { $, calm } from "./dom";
-import { S, type Mode, type Point } from "./state";
+import { S, save, saved, type Mode, type Point } from "./state";
 import { R, cam, win } from "./scene/gl";
 import { dots, place } from "./scene/sprites";
 import { head, over } from "./scene/sun";
@@ -15,6 +15,10 @@ import { say } from "./ui";
 const v = new T.Vector3(), exit = new T.Vector3();
 let flag: T.Vector3 | null = null;
 let locked = false;
+/** The next tap on the Sun plants the flag. */
+let planting = false;
+/** It was planted before the photon first left the core. */
+let early = false;
 /** Degrees between the flag and the place the light came out. */
 let miss = 0;
 
@@ -47,25 +51,32 @@ function pin(text: string, p: Point) {
   tag.style.transform = `translate(${Math.min((v.x * 0.5 + 0.5) * win.w + 14, win.w - 90)}px,${(-v.y * 0.5 + 0.5) * win.h - 10}px)`;
 }
 
-/* ---------- words and the button ---------- */
-const box = document.createElement("div");
-box.style.cssText = "display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;font-weight:600";
-const words = document.createElement("span");
-words.id = "flag-words";
-const button = document.createElement("button");
-button.className = "ghost";
-button.style.minHeight = "44px";
-button.textContent = "Plant it above the photon";
-box.append(words, button);
-$("p-play").insertBefore(box, $("p-play").querySelector(".go"));
+/* ---------- the button at the side ---------- */
+const button = $<HTMLButtonElement>("flag-b");
 const result = document.createElement("p");
 result.id = "flag-result";
 $("sum").after(result);
+
+let quiet = 0;
+/** Words next to the button. They go away by themselves after a few seconds, if asked to. */
+function hint(text: string, seconds = 0) {
+  clearTimeout(quiet);
+  say("flag-hint", text);
+  $("flag-hint").hidden = !text;
+  if (seconds) quiet = window.setTimeout(() => hint(""), seconds * 1000);
+}
+function setPlanting(on: boolean) {
+  planting = on;
+  button.setAttribute("aria-pressed", String(on));
+}
 
 /* ---------- planting ---------- */
 function plant(at: T.Vector3) {
   if (S.mode !== "round" || locked || round.out) return;
   flag = at.clone().normalize();
+  early = round.furthest < 0.25;
+  setPlanting(false);
+  hint("Planted. Press the flag again to move it.", 3.5);
   thud();
 }
 
@@ -90,18 +101,29 @@ if (R) {
   cv.addEventListener("pointercancel", () => ((fingers = 0), (from = null)));
   cv.addEventListener("pointerup", (e) => {
     fingers = Math.max(0, fingers - 1);
-    if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 9 && performance.now() - from[2] < 500) {
+    if (planting && from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 9 && performance.now() - from[2] < 500) {
       const p = touch(e.clientX, e.clientY);
       if (p) plant(p);
     }
     from = null;
   });
 }
-/** For the keyboard, and for anyone who finds tapping the Sun fiddly. */
-button.onclick = () => {
-  const p = new T.Vector3(...(R ? head : round.pos));
-  plant(p.length() > 0.02 ? p : new T.Vector3(0.6, 0.35, 0.7));
+button.onclick = (e) => {
+  if (locked) return;
+  if (!e.detail) {
+    // from the keyboard, where you can't point at the Sun: plant it above the photon
+    const p = new T.Vector3(...(R ? head : round.pos));
+    plant(p.length() > 0.02 ? p : new T.Vector3(0.6, 0.35, 0.7));
+    return;
+  }
+  setPlanting(!planting);
+  hint(planting ? "Tap the Sun where you think the light will come out." : "");
 };
+
+/** How good the guess was, or null without a flag. */
+export function guess(exit: Point): Guess | null {
+  return flag ? { off: angle([flag.x, flag.y, flag.z], exit), early } : null;
+}
 
 /* ---------- every frame ---------- */
 let was: Mode | null = null;
@@ -112,25 +134,36 @@ export function frame() {
   if (round !== current) {
     current = round;
     flag = null;
-    locked = false;
+    locked = early = false;
+    setPlanting(false);
+    hint("");
   }
   if (S.mode === "escape" && was !== "escape" && flag) {
     exit.set(...round.pos);
     miss = Math.round((flag.angleTo(exit) * 180) / Math.PI);
   }
   was = S.mode;
-  if (!locked && round.furthest >= FLAG_LOCK) locked = true;
+  if (!locked && round.furthest >= FLAG_LOCK) {
+    locked = true;
+    setPlanting(false);
+    hint(flag ? "Your flag is locked in." : "", 3);
+  }
 
-  // words
-  box.style.display = S.mode === "round" ? "flex" : "none";
-  if (S.mode === "round") {
-    button.hidden = locked;
-    say(
-      "flag-words",
-      locked ? (flag ? "Your flag is locked in." : "Too late to plant a flag this time.")
-      : flag ? "Flag planted. Tap the Sun to move it."
-      : "Where will it come out? Tap the Sun to plant your flag.",
-    );
+  // the button. Once it's too late, it stays only if there is a flag
+  const open = !!R && S.mode === "round" && saved.freed + 1 >= FLAG_FROM && (!locked || !!flag);
+  if (button.hidden === open) {
+    button.hidden = !open;
+    if (!open) hint("");
+    else if (!saved.flagTold && !flag) {
+      saved.flagTold = true;
+      save();
+      hint("New: guess where the light will come out.", 7);
+    }
+  }
+  const state = locked ? "locked" : flag ? "planted" : "";
+  if (button.dataset.state !== state) {
+    button.dataset.state = state;
+    button.setAttribute("aria-label", locked ? "Your flag is locked in" : flag ? "Move your flag" : "Plant a flag");
   }
   if (S.mode === "end") say("flag-result", flag ? `Your flag was ${miss} degrees off. ${verdict(miss)}` : "");
 

@@ -8,7 +8,7 @@ import { R } from "./scene/gl";
 import { rarity } from "@free-one-photon/shared/rarity";
 import { REMEMBER, near } from "./near";
 import { addLabel } from "./scene/labels";
-import { gas } from "./scene/follow";
+import { bright } from "./scene/follow";
 import { head } from "./scene/sun";
 import { moving, round, tap, years } from "./solo";
 import { chime, click, pluck, setSound, sounding } from "./sound";
@@ -81,11 +81,13 @@ function introWords() {
 
 function roundWords() {
   // dark words on the bright gas, light words against space
-  const was = document.body.dataset.look, now = R && gas > 0.5 ? "photon" : "sun";
+  const was = document.body.dataset.look, now = R && bright() ? "photon" : "sun";
   if (was !== now) document.body.dataset.look = now;
   say("dist", nf(years < 1000 ? years : Math.round(years / 100) * 100));
   say("sub", "years inside the Sun");
-  say("cmp", CAPTIONS.filter((c) => c[0] <= years).pop()![1]);
+  const caption = CAPTIONS.filter((c) => c[0] <= years).pop()!;
+  // the counter starts at 0 after the opening, so say why: 10 steps of 0.9 mm at the speed of light
+  say("cmp", S.joined && !caption[0] ? "Your 10 bounces took about 30 trillionths of a second. Each second you hold is now about 2,800 years." : caption[1]);
   const r = Math.hypot(...(R ? head : round.pos));
   say("f1", `Now: ${km(r)}, ${r < 0.25 ? "core" : r < 0.7 ? "radiative zone" : "convective zone"}`);
   say("f2", `Furthest: ${km(round.furthest)}`);
@@ -134,6 +136,7 @@ export function look() {
   if (S.mode !== "escape") resetView();
   if (S.mode !== "round") $("eta").classList.remove("shout");
   readout();
+  document.body.dataset.mode = S.mode;
 }
 
 /** Covers a change of scene with a bright flash. */
@@ -211,7 +214,7 @@ $("bounce").addEventListener("click", (e) => {
   if (e.detail === 0 && !hold) bounce();
 });
 addEventListener("keydown", (e) => {
-  if (e.code !== "Space" || $<HTMLDialogElement>("dlg").open) return;
+  if (e.code !== "Space" || document.querySelector("dialog[open]")) return;
   // A held key must never press a button that has only just appeared
   if (e.repeat) e.preventDefault();
   if ($("p-play").hidden || $("bounce").hidden) return;
@@ -230,7 +233,8 @@ addEventListener("blur", up);
 
 /* ---------- the other controls ---------- */
 const showSound = () => {
-  say("snd", saved.sound ? "Sound on" : "Sound off");
+  say("snd-t", saved.sound ? "Sound on" : "Sound off");
+  $("snd").setAttribute("aria-label", saved.sound ? "Sound is on" : "Sound is off");
   $("snd").setAttribute("aria-pressed", String(saved.sound));
 };
 showSound();
@@ -249,10 +253,48 @@ addEventListener("click", (e) => {
   const b = (e.target as Element).closest?.("button");
   if (b && b.id !== "bounce" && b.id !== "snd") click();
 });
-$("how").onclick = () => {
+/** Opens a popup at its top, and lets go of the button. */
+export function openDialog(id: "dlg" | "help" | "badges") {
   up();
+  const d = $<HTMLDialogElement>(id);
+  d.returnValue = "";
+  if (!d.open) d.showModal();
+  d.querySelector(".scroll")!.scrollTop = 0;
+}
+$("how").onclick = () => openDialog("dlg");
+const help = () => {
   $("replay").hidden = S.mode !== "round";
-  $<HTMLDialogElement>("dlg").returnValue = "";
-  $<HTMLDialogElement>("dlg").showModal();
-  $("dlg").querySelector(".scroll")!.scrollTop = 0;
+  openDialog("help");
 };
+$("help-b").onclick = help;
+$("to-help").onclick = () => {
+  $<HTMLDialogElement>("dlg").close();
+  help();
+};
+// A tap outside a popup closes it
+for (const d of document.querySelectorAll("dialog"))
+  d.addEventListener("click", (e) => {
+    const b = d.getBoundingClientRect();
+    if (e.target === d && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close();
+  });
+
+/** Only phones and tablets, and only on a secure (https) address. */
+export const canShare = "share" in navigator && matchMedia("(pointer:coarse)").matches;
+
+/** Phones open their own share menu. Everything else copies, and says so on the button. */
+export async function share(button: HTMLElement, text: string) {
+  const url = location.origin + location.pathname, was = button.textContent;
+  if (canShare) {
+    try {
+      await navigator.share({ text, url });
+    } catch {}
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(`${text} ${url}`);
+    button.textContent = "Copied";
+  } catch {
+    button.textContent = "Couldn't copy";
+  }
+  setTimeout(() => (button.textContent = was), 1800);
+}

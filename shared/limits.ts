@@ -21,8 +21,8 @@ export const MAX_TAPS_AT_ONCE = 10;
 
 /** Pause between photons. Live version only. */
 export const BREAK_SECONDS = 45;
-/** EXPERIMENT: planting a flag. ?flag=1 or ?flag=0 in the address overrides this. */
-export const FLAG_ENABLED = false;
+/** The flag first appears for this photon. Newcomers have enough to learn. */
+export const FLAG_FROM = 4;
 /** The flag locks once the photon has been this far out. */
 export const FLAG_LOCK = 0.7;
 /** Real-pace taps before the opening offers to speed up time. */

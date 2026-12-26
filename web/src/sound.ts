@@ -268,3 +268,9 @@ export function home() {
 export const click = () => play(1250, { gain: 0.05, attack: 0.002, fade: 0.04, to: 800 });
 /** Planting a flag. */
 export const thud = () => play(190, { wave: "triangle", gain: 0.3, attack: 0.003, fade: 0.16, to: 90, echo: 0.2 });
+/** A new badge. A legend gets a longer, higher climb. */
+export function medalSound(legend: boolean) {
+  (legend ? [8, 10, 12, 13, 15, 18, 20] : [10, 12, 15]).forEach((n, k) =>
+    play(note(n), { at: k * 0.09, wave: "triangle", gain: legend ? 0.2 : 0.17, fade: legend ? 1.8 : 1, pan: (k % 2 ? 1 : -1) * 0.3, echo: 0.6 }),
+  );
+}

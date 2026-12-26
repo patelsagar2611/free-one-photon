@@ -21,10 +21,30 @@ let touched = 0;
 let pinch = 0;
 const fingers = new Map<number, [x: number, y: number]>();
 
+/** The usual distances. A visitor's own zoom is only borrowed: see easeZoom. */
+const USUAL = { photon: orbits.photon.d, sun: orbits.sun.d, ride: orbits.ride.d, earth: orbits.earth.d };
+let zoomed = -1e9;
+
 /** True when nobody has turned the view for this many milliseconds. */
 export const idle = (ms: number) => !fingers.size && performance.now() - touched > ms;
 
-const zoomTo = (c: Orbit, d: number) => (c.d = Math.min(c.max, Math.max(c.min, d)));
+const zoomTo = (c: Orbit, d: number) => {
+  c.d = Math.min(c.max, Math.max(c.min, d));
+  zoomed = performance.now();
+};
+
+/** How much further out the visitor has zoomed the Sun than usual. 1 is not at all. */
+export const ownZoom = () => orbits.sun.d / USUAL.sun;
+
+/**
+ * Glides back to the usual distance, so that the zoom always tells how deep the photon is. Without this,
+ * one turn of the mouse wheel would throw it off for every round after.
+ */
+export function easeZoom(dt: number) {
+  if (fingers.size || performance.now() - zoomed < 900) return;
+  const o = orbits.sun;
+  o.d *= (USUAL.sun / o.d) ** (1 - Math.exp(-dt * 2.2));
+}
 
 if (R) {
   const cv = $("gl");
@@ -97,8 +117,18 @@ export function aim(o: Orbit, target: Vector3, fit: number, shift: number, side 
 /** How far to the side of the photon we look back at the Sun. Less on narrow screens, or the Sun is out of view. */
 export const lookBack = () => (win.w < 640 ? 0.17 : 0.32);
 
-/** Puts the camera at its starting angle when a scene begins. */
+/** Keeps looking from the same side when the opening turns into the round. Zoomed out further, the edge of the Sun would show. */
+export function keepView() {
+  const { photon, sun } = orbits;
+  sun.y = photon.y;
+  sun.p = photon.p;
+  sun.d = USUAL.sun * Math.min(1.2, photon.d / USUAL.photon);
+}
+
+/** Puts the camera at its starting angle and distance when a scene begins. */
 export function resetView() {
+  const name = LOOK[S.mode];
+  orbits[name].d = USUAL[name];
   if (S.mode === "ride") {
     orbits.ride.y = Math.PI - lookBack();
     orbits.ride.p = 0.13;

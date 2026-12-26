@@ -1,29 +1,43 @@
 // The order of things: opening, round, escape, ride, result, next photon.
 import { AVERAGE_YEARS } from "@free-one-photon/shared/physics";
+import { earned, earnedSoFar } from "@free-one-photon/shared/badges";
 import { rarity } from "@free-one-photon/shared/rarity";
 import { $, calm } from "./dom";
-import { S, remember, roundQueue, save, saved } from "./state";
-import { resetHead } from "./scene/beside";
+import { award, awardNow, icon, newRoundBadges, showEarned } from "./badges";
+import { guess } from "./flag";
+import { S, history, remember, roundQueue, save, saved } from "./state";
+import { resetHead, startJoin } from "./scene/beside";
+import { keepView } from "./scene/camera";
 import { R } from "./scene/gl";
 import { board, boarding } from "./scene/ride";
 import { resetSky } from "./scene/sky";
 import { clearPath, showMarks } from "./scene/sun";
-import { nextRound, round, run } from "./solo";
-import { flash, look, nf, readout, roughly, say, up } from "./ui";
+import { nextRound, round, run, story } from "./solo";
+import { canShare, flash, look, nf, readout, roughly, say, share, up } from "./ui";
 
 /* ---------- opening ---------- */
 $("speed").onclick = () => {
   saved.seen = true;
   save();
-  flash(() => {
+  const start = () => {
+    const focused = document.activeElement === $("speed");
     S.mode = "round";
     look();
-  });
+    icon();
+    if (focused) $("bounce").focus({ preventScroll: true });
+  };
+  S.joined = !round.years;
+  // Back from a replay, the photon is somewhere else, so cover the jump
+  if (!S.joined) return flash(start);
+  start();
+  if (!R || calm) return;
+  keepView();
+  startJoin();
 };
 
 /** Plays the opening again. The round waits, exactly as it was. */
-$("dlg").addEventListener("close", () => {
-  if ($<HTMLDialogElement>("dlg").returnValue !== "replay" || S.mode !== "round") return;
+$("help").addEventListener("close", () => {
+  if ($<HTMLDialogElement>("help").returnValue !== "replay" || S.mode !== "round") return;
   S.n = S.x = S.y = S.z = 0;
   resetHead();
   S.mode = "intro";
@@ -39,6 +53,7 @@ function escape() {
   S.e = 0;
   sum = summary();
   remember({ years: round.years, taps: round.taps, exit: round.pos });
+  award(earned(story, round.years, history(), guess(round.pos)));
   showMarks();
   say("esc", "It's out!");
   say("esc2", `After ${roughly(round.years)} years. ${rareWords() || "Next stop, Earth."}`);
@@ -149,33 +164,31 @@ function arrive() {
     S.done = false;
     say("sum", sum);
     badge();
+    showEarned();
     resetSky();
     look();
-    });
+    icon();
+  });
 }
 
 $("again").onclick = () => {
   nextRound();
+  S.joined = false;
   clearPath();
+  newRoundBadges();
   S.mode = "round";
   look();
+  icon();
 };
 
-$("copy").onclick = async () => {
-  const t = `I freed a photon from the Sun. It took ${roughly(round.years)} years. ${rareWords() || `The average is about ${nf(AVERAGE_YEARS)}.`} ${location.origin + location.pathname}`;
-  try {
-    await navigator.clipboard.writeText(t);
-    say("copy", "Copied");
-  } catch {
-    say("copy", "Couldn't copy");
-  }
-  setTimeout(() => say("copy", "Copy my result"), 1800);
-};
+$("copy").onclick = () => share($("copy"), `I freed a photon from the Sun. It took ${roughly(round.years)} years. ${rareWords() || `The average is about ${nf(AVERAGE_YEARS)}.`}`);
+if (canShare) say("copy", "Share my result");
 
 /** Moves the story on. dt is for the animations, and never jumps. elapsed is the real time that passed. */
 export function tick(dt: number, elapsed: number) {
   if (S.mode === "round") {
     run(elapsed);
+    awardNow(earnedSoFar(story));
     readout();
     // without 3D nothing takes the points away, so don't wait for it
     if (round.out && (!R || !roundQueue.length)) escape();
