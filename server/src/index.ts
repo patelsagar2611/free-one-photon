@@ -2,6 +2,7 @@
 import { MAX_LENGTH, unpack } from "@free-one-photon/shared/report";
 import type { PhotonRoom } from "./room";
 import { page } from "./stats";
+import { TRY } from "./try";
 
 export { PhotonRoom } from "./room";
 
@@ -11,6 +12,8 @@ export type Env = {
   ALLOWED_ORIGINS: string;
   /** Set with "wrangler secret put". Never in the code. */
   STATS_PASSWORD?: string;
+  /** "yes" only in .dev.vars, on someone's own computer. It lets a page fill the boost and move the photon. */
+  TESTING?: string;
 };
 
 const answer = (status: number, text: string | null = null, headers: Record<string, string> = {}) => new Response(text, { status, headers: { "cache-control": "no-store", ...headers } });
@@ -21,10 +24,19 @@ export default {
     const address = request.headers.get("cf-connecting-ip") ?? "";
     const room = () => env.PHOTON.get(env.PHOTON.idFromName("world"));
 
+    // This stops other websites. It can't stop a script, so nothing a page says is trusted
+    const ours = env.ALLOWED_ORIGINS.split(",").includes(request.headers.get("origin") ?? "");
+
+    if (pathname === "/live") {
+      if (request.headers.get("upgrade") !== "websocket") return answer(426);
+      return ours ? room().fetch(request) : answer(403);
+    }
+
+    if (pathname === "/try" && env.TESTING === "yes") return answer(200, TRY, { "content-type": "text/html; charset=utf-8" });
+
     if (pathname === "/count") {
       if (request.method !== "POST") return answer(405);
-      // This stops other websites. It can't stop a script, which is why the numbers are never exact
-      if (!env.ALLOWED_ORIGINS.split(",").includes(request.headers.get("origin") ?? "")) return answer(403);
+      if (!ours) return answer(403);
       // Look at the size before reading. Browsers always send it
       const size = Number(request.headers.get("content-length") ?? NaN);
       if (!(size <= MAX_LENGTH)) return answer(413);

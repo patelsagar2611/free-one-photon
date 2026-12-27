@@ -2,6 +2,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { add, type Report, type Totals } from "@free-one-photon/shared/report";
 import type { Env } from "./index";
+import { Live } from "./live";
 
 const MINUTE = 60_000;
 /** A whole class can share one address, so this is generous. */
@@ -21,6 +22,23 @@ export class PhotonRoom extends DurableObject<Env> {
     super(ctx, env);
     this.sql.exec("CREATE TABLE IF NOT EXISTS counts (day TEXT PRIMARY KEY, data TEXT NOT NULL)");
   }
+
+  /* ---------- the shared photon ---------- */
+  private live = new Live(this.ctx, this.env);
+  fetch(request: Request) {
+    return this.live.connect(request.headers.get("cf-connecting-ip") ?? "");
+  }
+  webSocketMessage(ws: WebSocket, text: string | ArrayBuffer) {
+    this.live.message(ws, text);
+  }
+  webSocketClose(ws: WebSocket) {
+    this.live.leave(ws);
+  }
+  webSocketError(ws: WebSocket) {
+    this.live.leave(ws);
+  }
+
+  /* ---------- counting ---------- */
 
   /** Adds a report to today and to all time. False means this address has sent too many. */
   async count(report: Report, address: string) {
