@@ -14,6 +14,7 @@ import { board, boarding } from "./scene/ride";
 import { resetSky } from "./scene/sky";
 import { clearPath, showMarks } from "./scene/sun";
 import { nextRound, round, run, story } from "./solo";
+import * as together from "./together";
 import { canShare, flash, look, nf, readout, roughly, say, share, up } from "./ui";
 
 /* ---------- opening ---------- */
@@ -206,4 +207,8 @@ export function tick(dt: number, elapsed: number) {
     if (!calm) $("p-escape").style.opacity = String(Math.min(1, Math.max(0, (ESCAPE_SECONDS - S.e) / 0.6)));
     if (S.e >= (calm ? 2.5 : ESCAPE_SECONDS)) startRide();
   } else if (S.mode === "ride" && !S.done) rideTick(dt);
+  else if (S.mode === "shared") {
+    together.run(elapsed);
+    readout();
+  }
 }

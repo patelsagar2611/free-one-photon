@@ -7,14 +7,16 @@ import { R, cam, win } from "./gl";
 /** y and p: angles around and up. d: distance, kept between min and max. k: idle turning speed. */
 export type Orbit = { y: number; p: number; d: number; min: number; max: number; k: number };
 
-export const orbits: Record<"photon" | "sun" | "ride" | "earth", Orbit> = {
+export const orbits: Record<"photon" | "sun" | "ride" | "earth" | "shared", Orbit> = {
   photon: { y: 0.5, p: 0.28, d: 6.4, min: 3.6, max: 10, k: 0.05 },
   sun: { y: 0.785, p: 0.35, d: 3.9, min: 1.6, max: 9, k: 0 },
   ride: { y: Math.PI, p: 0.1, d: 6, min: 1.5, max: 14, k: 0 },
   earth: { y: 0, p: 0, d: 1, min: 1, max: 1, k: 0 },
+  // here d only multiplies: the shared view decides how close to be
+  shared: { y: 0.785, p: 0.3, d: 1, min: 0.4, max: 3, k: 0.035 },
 };
 
-const LOOK = { intro: "photon", round: "sun", escape: "sun", ride: "ride", end: "earth" } as const;
+const LOOK = { intro: "photon", round: "sun", escape: "sun", ride: "ride", end: "earth", shared: "shared" } as const;
 export const orbit = () => orbits[LOOK[S.mode]];
 
 let touched = 0;
@@ -22,7 +24,7 @@ let pinch = 0;
 const fingers = new Map<number, [x: number, y: number]>();
 
 /** The usual distances. A visitor's own zoom is only borrowed: see easeZoom. */
-const USUAL = { photon: orbits.photon.d, sun: orbits.sun.d, ride: orbits.ride.d, earth: orbits.earth.d };
+const USUAL = { photon: orbits.photon.d, sun: orbits.sun.d, ride: orbits.ride.d, earth: orbits.earth.d, shared: orbits.shared.d };
 let zoomed = -1e9;
 
 /** True when nobody has turned the view for this many milliseconds. */

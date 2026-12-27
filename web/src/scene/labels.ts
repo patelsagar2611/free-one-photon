@@ -16,6 +16,8 @@ export function addLabel(id: string, text: string) {
   tags[id] = s;
 }
 
+export const rename = (id: string, text: string) => (tags[id].textContent = text);
+
 /** Shows a label at a 3D position for this frame. Returns false if that spot is off screen. */
 export function pin(id: string, x: number, y: number, z: number) {
   v.set(x, y, z).project(cam);

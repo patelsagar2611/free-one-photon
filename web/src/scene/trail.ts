@@ -11,10 +11,15 @@ export class Trail {
 
   private readonly fade = { value: 1 };
   private readonly mid = { value: 0 };
+  private readonly thick: { value: number };
 
   /** 0 hides the line, 1 shows it. */
   set alpha(v: number) {
     this.fade.value = v;
+  }
+  /** Thickness, in pixels. */
+  set px(v: number) {
+    this.thick.value = v;
   }
   /** For a line with depth: how far the camera is from its middle. Nearer parts are brighter. */
   set middle(v: number) {
@@ -27,6 +32,7 @@ export class Trail {
    */
   constructor(private readonly max: number, px: number, newest: string, oldest: string, rim: string, deep = false) {
     this.a = new Float32Array(max * 7);
+    this.thick = { value: px };
     const g = (this.g = new T.InstancedBufferGeometry());
     g.setAttribute("position", new T.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -48,7 +54,7 @@ export class Trail {
             uA: this.fade,
             uMid: this.mid,
             uRes: U.uRes,
-            uPx: { value: px },
+            uPx: this.thick,
             uN: { value: new T.Color(newest) },
             uO: { value: new T.Color(oldest) },
             uE: { value: new T.Color(rim) },
@@ -70,6 +76,26 @@ export class Trail {
     line.renderOrder = 2;
     outline.frustumCulled = line.frustumCulled = false;
     this.m.add(outline, line);
+  }
+
+  /** Draws this line over another one. */
+  above(other: Trail) {
+    this.m.children.forEach((c, i) => (c.renderOrder = other.m.children[1].renderOrder + 0.2 + i * 0.2));
+  }
+
+  /** Draws several separate lines, in one colour. If there are too many points, the oldest are left out. */
+  pieces(all: Point[][]) {
+    const a = this.a;
+    let left = this.max, o = 0;
+    for (let k = all.length - 1; k >= 0 && left; k--)
+      for (let i = all[k].length - 1; i > 0 && left; i--, left--) {
+        a.set(all[k][i - 1], o);
+        a.set(all[k][i], o + 3);
+        a[o + 6] = 1;
+        o += 7;
+      }
+    this.g.instanceCount = this.max - left;
+    this.b.needsUpdate = true;
   }
 
   /** Draws n points, asking f for each one, oldest first. */

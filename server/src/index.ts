@@ -2,7 +2,6 @@
 import { MAX_LENGTH, unpack } from "@free-one-photon/shared/report";
 import type { PhotonRoom } from "./room";
 import { page } from "./stats";
-import { TRY } from "./try";
 
 export { PhotonRoom } from "./room";
 
@@ -12,7 +11,10 @@ export type Env = {
   ALLOWED_ORIGINS: string;
   /** Set with "wrangler secret put". Never in the code. */
   STATS_PASSWORD?: string;
-  /** "yes" only in .dev.vars, on someone's own computer. It lets a page fill the boost and move the photon. */
+  /**
+   * "yes" only in .dev.vars, on someone's own computer. It lets a page fill the boost and move the photon,
+   * and lets a phone on the same wifi connect.
+   */
   TESTING?: string;
 };
 
@@ -25,14 +27,12 @@ export default {
     const room = () => env.PHOTON.get(env.PHOTON.idFromName("world"));
 
     // This stops other websites. It can't stop a script, so nothing a page says is trusted
-    const ours = env.ALLOWED_ORIGINS.split(",").includes(request.headers.get("origin") ?? "");
+    const ours = env.TESTING === "yes" || env.ALLOWED_ORIGINS.split(",").includes(request.headers.get("origin") ?? "");
 
     if (pathname === "/live") {
       if (request.headers.get("upgrade") !== "websocket") return answer(426);
       return ours ? room().fetch(request) : answer(403);
     }
-
-    if (pathname === "/try" && env.TESTING === "yes") return answer(200, TRY, { "content-type": "text/html; charset=utf-8" });
 
     if (pathname === "/count") {
       if (request.method !== "POST") return answer(405);

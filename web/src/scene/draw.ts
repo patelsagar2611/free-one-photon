@@ -6,6 +6,7 @@ import { drawSky, skyU } from "./sky";
 import { drawBeside } from "./beside";
 import { drawSun } from "./sun";
 import { drawRide } from "./ride";
+import { drawShared } from "./shared";
 import { drift, orbit } from "./camera";
 import { clearPins, hideUnpinned } from "./labels";
 
@@ -50,6 +51,7 @@ export function draw(t: number, dt: number) {
   if (S.mode === "intro") drawBeside(R, o, t, dt);
   else if (S.mode === "round" || S.mode === "escape") drawSun(R, o, t, dt);
   else if (S.mode === "ride") drawRide(R, o, t, dt);
+  else if (S.mode === "shared") drawShared(R, o, t, dt);
   else drawSky(R, dt);
   hideUnpinned();
 }

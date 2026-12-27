@@ -41,6 +41,16 @@ export type FromServer =
   | { type: "escape"; photon: number; years: number; exit: Vec; pushes: number; people: number; mine: boolean; tank: number }
   | { type: "online"; count: number };
 
+/** Reads a message from the server. It's ours, so this only guards against a broken one, or a newer kind. */
+export function readServer(text: unknown): FromServer | null {
+  try {
+    const m = JSON.parse(text as string);
+    return ["hello", "moved", "boost", "escape", "online"].includes(m?.type) ? m : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Reads a message from a page, or gives null for anything unknown or impossible. Never throws. */
 export function readPage(text: unknown): FromPage | null {
   if (typeof text !== "string" || text.length > MAX_MESSAGE) return null;

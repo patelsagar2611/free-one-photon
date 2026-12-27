@@ -172,3 +172,13 @@ dialog footer{display:flex;flex-wrap:wrap;gap:8px;padding:14px 28px}
 /* If a result is ever taller than the screen, it scrolls */
 body[data-mode=end] #read{display:none}
 .foot{grid-row:3;min-height:0}.end{max-height:calc(100vh - 100px);max-height:calc(100dvh - 100px);overflow:auto;pointer-events:auto;overscroll-behavior:contain;padding:18px 10px 0}
+
+/* ---------- The shared photon ---------- */
+body[data-mode=shared] #bounce::after{content:"7 months";display:block;font:600 14px/1.2 "Figtree Variable",system-ui,sans-serif;opacity:.8;margin-top:4px}
+#bounce:disabled{opacity:.5;cursor:default}
+#boost{flex:none;width:42%;min-height:68px;border:0;border-radius:999px;background:#ffcc40;color:#2e0400;font-weight:700;font-variant-numeric:tabular-nums}
+#boost:disabled{opacity:.45;cursor:default}
+#swap{min-height:44px;font-size:15px}
+#tests{position:fixed;left:12px;bottom:12px;z-index:3;font-size:13px;color:#fff4d9;background:#1c0a22cc;border-radius:12px;padding:6px 10px;max-width:210px}
+#tests button{font-size:13px;margin:3px 4px 0 0;padding:6px 10px;border-radius:12px;border:1px solid #fff4d9;background:none}
+@media(max-width:900px){#tests{bottom:auto;top:48%}}

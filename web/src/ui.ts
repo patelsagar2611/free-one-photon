@@ -62,6 +62,15 @@ const CAPTIONS: [years: number, text: string][] = [
 ];
 
 /* ---------- words on screen ---------- */
+/** Views that bring their own words and their own push. words returns the line above the button. */
+export const others: { shared?: { push(): void; words(): string } } = {};
+let noted = "", notedUntil = 0;
+/** Puts something in the line above the button for a few seconds. */
+export function note(text: string, seconds: number) {
+  noted = text;
+  notedUntil = performance.now() + seconds * 1000;
+}
+
 function introWords() {
   const pace = OUT / CPS / YEAR; // years to get out, tapping 5 times a second
   const mm = nf(dist() * 1e3, 1);
@@ -109,6 +118,11 @@ function roundWords() {
 export function readout() {
   if (S.mode === "intro") introWords();
   if (S.mode === "round") roundWords();
+  if (S.mode === "shared" && others.shared) {
+    const line = others.shared.words(), now = performance.now() < notedUntil;
+    $("eta").classList.toggle("shout", now);
+    say("eta", now ? noted : line);
+  }
 }
 
 if (R) {
@@ -118,11 +132,12 @@ if (R) {
   addLabel("ven", "Venus's orbit");
   addLabel("ear", "Earth");
   addLabel("sun", "The Sun");
+  addLabel("shared", "");
 }
 
 /* ---------- moving between scenes ---------- */
-const PANELS: Record<Mode, string> = { intro: "p-play", round: "p-play", escape: "p-escape", ride: "p-ride", end: "p-end" };
-const LOOKS: Record<Mode, string> = { intro: "photon", round: "sun", escape: "sun", ride: "ride", end: "earth" };
+const PANELS: Record<Mode, string> = { intro: "p-play", round: "p-play", shared: "p-play", escape: "p-escape", ride: "p-ride", end: "p-end" };
+const LOOKS: Record<Mode, string> = { intro: "photon", round: "sun", shared: "sun", escape: "sun", ride: "ride", end: "earth" };
 
 /** Shows the panel and colours that match the current mode. */
 export function look() {
@@ -134,8 +149,11 @@ export function look() {
   const offer = S.mode === "intro" && S.n >= INTRO_TAPS;
   $("bounce").hidden = offer;
   $("speed").hidden = !offer;
+  $("boost").hidden = S.mode !== "shared";
+  if (S.mode !== "shared") $<HTMLButtonElement>("bounce").disabled = false;
+  say("swap", S.mode === "shared" ? "Back to your own photon" : "The shared photon");
   if (S.mode !== "escape") resetView();
-  if (S.mode !== "round") $("eta").classList.remove("shout");
+  if (S.mode !== "round" && S.mode !== "shared") $("eta").classList.remove("shout");
   readout();
   document.body.dataset.mode = S.mode;
 }
@@ -158,6 +176,10 @@ export function bounce() {
   if (S.mode === "round") {
     tap();
     countStart();
+    return;
+  }
+  if (S.mode === "shared") {
+    others.shared?.push();
     return;
   }
   if (S.mode !== "intro" || S.n >= INTRO_TAPS) return;

@@ -5,9 +5,9 @@ import type { Vec } from "@free-one-photon/shared/physics";
 export type Point = Vec;
 /**
  * intro: beside the photon, at its real pace. round: the see-through Sun, with time sped up.
- * escape: the moment it gets out. ride: Sun to Earth. end: the result.
+ * escape: the moment it gets out. ride: Sun to Earth. end: the result. shared: the one photon that everyone pushes.
  */
-export type Mode = "intro" | "round" | "escape" | "ride" | "end";
+export type Mode = "intro" | "round" | "escape" | "ride" | "end" | "shared";
 
 export const S = {
   mode: "intro" as Mode,

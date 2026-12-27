@@ -7,6 +7,7 @@ import * as solo from "./solo";
 import { listen } from "./score";
 import { S, saved } from "./state";
 import { tick } from "./story";
+import { enter } from "./together";
 import { bounce, look } from "./ui";
 
 let last = performance.now();
@@ -38,6 +39,7 @@ Object.assign(window, { game: { S, saved, solo, step, bounce, look } });
 // The opening is only for a first visit
 if (saved.seen) S.mode = "round";
 look();
+if (new URLSearchParams(location.search).has("shared")) enter();
 icon();
 countVisit();
 requestAnimationFrame(loop);

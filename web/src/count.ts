@@ -4,7 +4,9 @@ import { pack, type Back, type Report } from "@free-one-photon/shared/report";
 import { save, saved } from "./state";
 
 /** Without an address, nothing is sent or remembered. */
-const SERVER: string | undefined = import.meta.env.VITE_API_URL;
+const address: string | undefined = import.meta.env.VITE_API_URL;
+/** While developing, a phone opens the page at this computer's address, so the server is there too. */
+export const SERVER = import.meta.env.DEV ? address?.replace("localhost", location.hostname) : address;
 
 export function count(report: Report) {
   if (!SERVER) return;

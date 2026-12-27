@@ -131,10 +131,11 @@ export const marks = dots(
 );
 marks.renderOrder = 1.5;
 
-export function showMarks() {
+export const showMarks = () => setMarks(saved.marks);
+export function setMarks(list: Point[]) {
   const p = raw(marks, "position"), k = raw(marks, "k");
   k.fill(0);
-  saved.marks.forEach((m, i) => {
+  list.slice(0, 200).forEach((m, i) => {
     p.set(m, i * 3);
     k[i] = 1;
   });
@@ -224,6 +225,24 @@ export const leaving = { exit: [0, 0, 1] as Point, at: 1, speed: 0 };
 
 /** Steady at first and then faster, and never standing still. In Sun radii, from the centre. */
 const flown = (e: number) => 1 + 0.25 * e + 0.12 * e * e;
+
+/**
+ * Only the see-through Sun, with its marks, for a path that someone else draws.
+ * light: 1 is the usual. Close to the middle everything glows, so less makes the path easier to see.
+ */
+export function drawGlass(R: T.WebGLRenderer, light: number) {
+  const lamps = [core, glow].map((m) => [m.material.uniforms.uC, m.material.uniforms.uC.value.clone()] as const);
+  for (const [u] of lamps) u.value.multiplyScalar(light);
+  back.material.uniforms.uK.value = 0.6 * light;
+  solid.value = gasA.value = hot.uHeat.value = hot.uBulge.value = cold.uChill.value = 0;
+  marks.material.uniforms.uShow.value = 1;
+  R.setClearColor("#150a26");
+  R.clear();
+  R.render(scene, cam);
+  // solo uses the same Sun, so put everything back
+  for (const [u, usual] of lamps) u.value.copy(usual);
+  back.material.uniforms.uK.value = 0.6;
+}
 
 export function drawSun(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
   const W = win.w, e = S.mode === "escape" ? S.e : 0;

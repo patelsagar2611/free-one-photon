@@ -4,6 +4,7 @@ import { S, type Mode } from "./state";
 import { gas } from "./scene/follow";
 import { R } from "./scene/gl";
 import { moving, round } from "./solo";
+import { shared } from "./together";
 import { beat, chime, chord, climb, fall, furnace, home, layer, miss, sounding, throat } from "./sound";
 
 /** The rumble stops dead for this long, and then the chord comes. */
@@ -87,6 +88,10 @@ export function listen(dt: number) {
       chord();
     }
     if (S.e > 1.4) layer("space", 0.8, 3);
+  } else if (S.mode === "shared") {
+    layer("rumble", 0.2, 1);
+    furnace(190);
+    layer("hum", shared.still < 0.3 ? 0.3 : 0, 0.6);
   } else if (S.mode === "ride") {
     layer("rumble", 0, 0.3);
     layer("hum", 0, 0.3);
@@ -102,5 +107,5 @@ export function listen(dt: number) {
     layer("wind", 0.8, 3);
     if (arrived) home();
   } else layer("wind", 0, 1.2);
-  if (S.mode === "intro" || S.mode === "round") layer("space", 0, 1);
+  if (S.mode === "intro" || S.mode === "round" || S.mode === "shared") layer("space", 0, 1);
 }
