@@ -258,6 +258,16 @@ export function chime(i: number) {
   play(note(i + 3), { at: 0.22, gain: 0.08, fade: 2.6, pan: 0.4, echo: 0.8 });
 }
 
+/** A boost starts: a deep thump, and everything is pulled upwards. */
+export function ignite(mine: boolean) {
+  const loud = mine ? 1 : 0.6;
+  play(110, { wave: "triangle", gain: 0.5 * loud, attack: 0.004, fade: 0.5, to: 45, echo: 0.3 });
+  play(note(-5), { wave: "sawtooth", gain: 0.2 * loud, attack: 0.25, fade: 1.3, to: note(5), dull: 1400, pan: -0.4, echo: 0.5 });
+  play(note(-3), { at: 0.05, wave: "sawtooth", gain: 0.16 * loud, attack: 0.25, fade: 1.3, to: note(7), dull: 1700, pan: 0.4, echo: 0.5 });
+}
+/** And it's over: the pull lets go. */
+export const settle = () => play(note(7), { wave: "triangle", gain: 0.2, attack: 0.03, fade: 1.6, to: note(0), dull: 1500, echo: 0.7 });
+
 /** Home: a warm chord that arrives slowly, from the bottom up. */
 export function home() {
   [[-5, 0.15], [0, 0.13], [2, 0.11], [5, 0.1], [8, 0.07], [10, 0.05]].forEach(([i, gain], k) =>

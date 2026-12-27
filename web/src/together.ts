@@ -1,6 +1,6 @@
 // The shared photon, as one visitor sees it: what the server said, what this browser remembers, and the words.
 import { BADGES } from "@free-one-photon/shared/badges";
-import { BOOST_LEAST, PUSHES_A_DAY } from "@free-one-photon/shared/limits";
+import { BOOST_AN_HOUR, BOOST_FULL, BOOST_LEAST, PUSHES_A_DAY, QUIET_SECONDS } from "@free-one-photon/shared/limits";
 import { nameOf } from "@free-one-photon/shared/names";
 import type { Vec } from "@free-one-photon/shared/physics";
 import { LIVE_VERSION, packPath, unpackPath, type FromServer } from "@free-one-photon/shared/protocol";
@@ -85,12 +85,21 @@ export const shared = {
   still: Infinity,
   /** A boost is running. */
   boosting: false,
+  /** Whose, and how much of it has run, 0 to 1. */
+  boostMine: false,
+  boostDone: 0,
   /** Out, and showing it until the next one starts. */
   out: false,
 };
 /** Points a second, while a boost runs. */
 let boostPace = 0;
 let tank = { tank: 0, pushedAt: 0 };
+/** The boost that is running: what the button showed, how full it was, and the years before it. */
+let running = { years: 0, fill: 0, from: 0, points: 1 };
+/** Years as shown on screen. Follows shared.years. */
+let shown = 0;
+/** The last thing that moved it was a boost. */
+let justBoosted = false;
 let failed = 0;
 let tooOld = false;
 /** The last thing someone else did, in seconds ago. */
@@ -144,11 +153,15 @@ function hear(m: FromServer) {
     shared.path = [...unpackPath(m.path), m.pos];
     shared.queue.length = 0;
     shared.version++;
-    tank = { tank: m.tank, pushedAt: Date.now() };
+    shown = m.years;
+    // it was filling already, so don't wait to see if anybody pushes. The next push puts it right
+    const quiet = QUIET_SECONDS * 1000;
+    tank = { tank: m.tank - (quiet / 3_600_000) * BOOST_AN_HOUR, pushedAt: Date.now() - quiet };
     look();
   } else if (m.type === "online") shared.online = m.count;
   else if (m.photon !== shared.photon || shared.out) return;
   else if (m.type === "moved") {
+    justBoosted = false;
     const mine = new Set<number>();
     for (const [from, n] of m.mine) for (let i = from; i < from + n; i++) mine.add(i);
     m.points.forEach((p, i) => shared.queue.push({ p, mine: mine.has(i) }));
@@ -161,10 +174,14 @@ function hear(m: FromServer) {
     shared.part = 0;
     for (const p of m.points) shared.queue.push({ p, mine: m.mine });
     boostPace = m.points.length / m.seconds;
-    shared.boosting = true;
+    running = { years: m.years - shared.years, fill: Math.min(1, boostYears(tank, Date.now()) / BOOST_FULL), from: shared.years, points: m.points.length };
+    shown = shared.years;
+    shared.boosting = justBoosted = true;
+    shared.boostMine = m.mine;
+    shared.boostDone = 0;
     shared.years = m.years;
     tank = { tank: 0, pushedAt: Date.now() };
-    note(m.mine ? "Your boost!" : "Someone just used the boost.", 4);
+    note(m.mine ? "Your boost!" : "Someone just used the boost.", Math.min(4, m.seconds));
   } else if (m.type === "escape") {
     afterwards = () => {
       const { name } = nameOf(m.photon);
@@ -219,6 +236,11 @@ export function run(dt: number) {
       shared.part--;
     }
   }
+  if (shared.boosting) {
+    shared.boostDone = Math.min(1, 1 - (queue.length - shared.part) / running.points);
+    shown = running.from + running.years * shared.boostDone;
+  } else shown += (shared.years - shown) * (1 - Math.exp(-dt * 6));
+  if (shared.years - shown < 0.5) shown = shared.years;
   if (!queue.length) {
     shared.part = 0;
     shared.boosting = false;
@@ -266,23 +288,39 @@ function status() {
   if (shared.out) return goneText;
   if (!shared.ready) return failed > 2 ? "The shared photon is resting. Your own one is still here." : failed ? "Lost the connection. Trying again." : "Finding the shared photon.";
   const { name } = nameOf(shared.photon);
-  if (shared.boosting) return "Time is racing.";
+  if (shared.boosting) return "Time is racing. Nobody knows where it will end up.";
   if (leftToday() < 1) return "That's all your pushes for today. Come back tomorrow.";
+  if (shared.still < 3 && justBoosted) return "The boost is used up. It fills again while nobody pushes.";
   if (shared.still < 1.5) return othersPushed < 1.5 ? `Someone else is pushing ${name} too.` : `You're pushing ${name}.`;
   return own.pushes ? "Time has stopped. Push to start it again." : `Hold the button to push ${name}. Your part of the path turns gold.`;
+}
+
+/** The button shows the tank, and exactly how many years this visitor would get from it. */
+function boostButton() {
+  const b = $<HTMLButtonElement>("boost"), on = shared.boosting, extra = bonus(badges());
+  const years = shared.photon ? Math.max(0, boostYears(tank, Date.now())) : 0, fill = on ? running.fill * (1 - shared.boostDone) : years / BOOST_FULL;
+  const ready = shared.ready && !on && !shared.out && !afterwards && years >= BOOST_LEAST, full = years >= BOOST_FULL;
+  const number = `${nf(Math.floor(on ? running.years * (1 - shared.boostDone) : years * extra))} years`;
+  const wait = Math.ceil(((BOOST_LEAST - years) / BOOST_AN_HOUR) * 60);
+  const small = !shared.photon ? "Not connected" : on ? "Racing" : years < BOOST_LEAST ? `Ready in ${wait} min` : extra > 1 ? `+${Math.round((extra - 1) * 100)}% from badges` : full ? "Full" : "Filling";
+  say("boost-n", number);
+  say("boost-s", small);
+  b.style.setProperty("--fill", fill.toFixed(3));
+  b.disabled = !ready;
+  b.classList.toggle("ready", ready);
+  b.classList.toggle("brim", ready && full);
+  b.classList.toggle("on", on);
 }
 
 function words() {
   const known = shared.photon > 0, { name, language } = nameOf(shared.photon || 1);
   say("dist", known ? name : "");
   say("sub", known ? `It means "light" in ${language}.` : "");
-  say("cmp", known ? `${name} has been inside the Sun for ${nf(Math.floor(shared.years))} years. Everyone pushes this photon, so each push is 7 months, not 570 years.` : "");
+  say("cmp", known ? `${name} has been inside the Sun for ${nf(Math.floor(shown))} years. Everyone pushes this photon, so each push is 7 months, not 570 years.` : "");
   say("f1", !shared.ready ? "" : shared.online > 1 ? `${nf(shared.online)} people here now` : "Just you here now");
   say("f2", known ? `${nf(Math.max(0, Math.round(((1 - Math.hypot(...head())) * SUN_KM) / 100) * 100))} km to the surface` : "");
   say("f3", known && own.pushes ? `Yours: ${nf(own.pushes)} of ${nf(shared.pushes)} pushes` : known ? `${nf(shared.pushes)} ${shared.pushes === 1 ? "push" : "pushes"} so far` : "");
-  const now = Date.now(), years = boostYears(tank, now);
-  say("boost", `Boost: ${nf(Math.floor(years * bonus(badges())))} years`);
-  $<HTMLButtonElement>("boost").disabled = !shared.ready || shared.boosting || shared.out || years < BOOST_LEAST;
+  boostButton();
   $<HTMLButtonElement>("bounce").disabled = !shared.ready || shared.boosting || shared.out || leftToday() < 1;
   return status();
 }

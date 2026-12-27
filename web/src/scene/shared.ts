@@ -7,7 +7,7 @@ import { calm } from "../dom";
 import type { Point } from "../state";
 import { head, shared } from "../together";
 import { aim, type Orbit } from "./camera";
-import { cam, win } from "./gl";
+import { cam, quad, win } from "./gl";
 import { pin, rename } from "./labels";
 import { photon, place } from "./sprites";
 import { drawGlass, setMarks } from "./sun";
@@ -29,6 +29,23 @@ const WHOLE = 3.9, RACING = 1.7, CLOSE = 0.42;
 /** It stays close for this many seconds after the last move. */
 const LINGER = 7;
 let far = WHOLE;
+/** During a boost the view widens and light streaks past, from the photon outwards. */
+const FOV = cam.fov, WIDER = 20;
+let rush = 0;
+const streakU = { uMid: { value: new T.Vector2() }, uA: { value: 0 }, uC: { value: new T.Color() }, uAsp: { value: 1 }, uGo: { value: 0 } };
+const streaks = quad(
+  `varying vec2 vUv;uniform vec2 uMid;uniform float uA,uAsp,uGo;uniform vec3 uC;
+  float h(float n){return fract(sin(n*127.1)*43758.5453);}
+  void main(){vec2 q=(vUv-uMid)*vec2(uAsp,1.);float r=length(q),a=(atan(q.y,q.x)/6.28318+.5)*110.,k=floor(a),l=0.;
+    float s=h(k),x=fract(s*7.+uGo*(.7+s))*1.5;float w=abs(fract(a)-.5)*r;
+    l=smoothstep(.012,.0,abs(w-.0)*.35)*smoothstep(.0,.1,r-x)*smoothstep(.42,.12,r-x)*step(.2,h(k+9.));
+    gl_FragColor=vec4(mix(uC,vec3(1.),.35*l),l*uA*smoothstep(.1,.45,r));}`,
+  streakU,
+);
+((streaks.children[0] as T.Mesh).material as T.ShaderMaterial).transparent = true;
+
+/** Where the latest few came out, by name. */
+const NAMED = 3;
 const at = new T.Vector3(), target = new T.Vector3();
 let drawn = -1, named = 0;
 
@@ -41,7 +58,11 @@ export function drawShared(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) 
     mine.pieces(shared.pieces);
     setMarks(shared.marks);
   }
-  if (shared.photon && named !== shared.photon) rename("shared", nameOf((named = shared.photon)).name);
+  if (shared.photon && named !== shared.photon) {
+    named = shared.photon;
+    rename("shared", nameOf(named).name);
+    for (let i = 0; i < Math.min(NAMED, named - 1); i++) rename(`gone${i}`, `${nameOf(named - 1 - i).name} got out here`);
+  }
 
   const p = head() as Point, last = shared.path[shared.path.length - 1], next = shared.queue[0];
   tipSoft.m.visible = !!next && !next.mine;
@@ -58,7 +79,12 @@ export function drawShared(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) 
   target.copy(at).multiplyScalar(0.25 + 0.75 * Math.min(1, near * 1.25));
 
   place(light, p);
-  light.material.uniforms.uSize.value = 105 + 6 * Math.sin(t * 3);
+  light.material.uniforms.uSize.value = 105 + 6 * Math.sin(t * 3) + 55 * rush;
+
+  // quick to start, and slow to let go
+  const boosting = shared.boosting && shared.boostDone < 0.94;
+  rush += ((boosting && !calm ? 1 : 0) - rush) * (1 - Math.exp(-dt * (boosting ? 5 : 2.5)));
+  cam.fov = FOV + WIDER * rush;
 
   const W = win.w, keep = o.d;
   o.d *= far;
@@ -69,7 +95,26 @@ export function drawShared(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) 
   everyone.px = tipSoft.px = 1.6 + 1.6 * near;
   mine.px = tipGold.px = 1.8 + 2 * near;
   drawGlass(R, 1 - 0.62 * near);
+  if (rush > 0.01) {
+    target.set(...p).project(cam);
+    streakU.uMid.value.set(target.x / 2 + 0.5, target.y / 2 + 0.5);
+    streakU.uAsp.value = cam.aspect;
+    streakU.uA.value = 0.75 * rush;
+    streakU.uGo.value += dt * 2.6;
+    streakU.uC.value.set(shared.boostMine ? "#ffd84a" : "#c3b0ff");
+    R.render(streaks, cam);
+  }
   R.render(over, cam);
   if (shared.photon && far > 1.2) pin("shared", ...p);
   if (far < 1.2 || Math.hypot(...p) > 0.4) pin("start", 0, 0, 0);
+  // only on the side that faces us, and only when the whole Sun is in view
+  if (far > 2.6 && shared.photon === named)
+    shared.marks.slice(0, NAMED).forEach((m, i, all) => {
+      // two names in one place can't be read, so the newer one wins
+      if (all.some((n, k) => k < i && Math.hypot(n[0] - m[0], n[1] - m[1], n[2] - m[2]) < 0.25)) return;
+      if (target.set(...m).dot(cam.position) > 0.35 * cam.position.length()) pin(`gone${i}`, ...m);
+    });
+  // the other views use the usual one
+  cam.fov = FOV;
+  cam.updateProjectionMatrix();
 }

@@ -132,7 +132,7 @@ if (R) {
   addLabel("ven", "Venus's orbit");
   addLabel("ear", "Earth");
   addLabel("sun", "The Sun");
-  addLabel("shared", "");
+  for (const id of ["shared", "gone0", "gone1", "gone2"]) addLabel(id, "");
 }
 
 /* ---------- moving between scenes ---------- */

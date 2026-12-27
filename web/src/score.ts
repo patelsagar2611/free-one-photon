@@ -5,7 +5,7 @@ import { gas } from "./scene/follow";
 import { R } from "./scene/gl";
 import { moving, round } from "./solo";
 import { shared } from "./together";
-import { beat, chime, chord, climb, fall, furnace, home, layer, miss, sounding, throat } from "./sound";
+import { beat, chime, chord, climb, fall, furnace, home, ignite, layer, miss, settle, sounding, throat } from "./sound";
 
 /** The rumble stops dead for this long, and then the chord comes. */
 const SILENCE = 0.45;
@@ -28,6 +28,8 @@ let step = 0, until = 0, push = 0;
 const TURN = 0.012;
 const toward = (from: number, to: number, seconds: number, dt: number) => from + (to - from) * (1 - Math.exp(-dt / seconds));
 let rung = false;
+/** A boost was running in the last frame. */
+let raced = false;
 let current = round;
 
 /** Call every frame, after the game has moved. */
@@ -89,16 +91,28 @@ export function listen(dt: number) {
     }
     if (S.e > 1.4) layer("space", 0.8, 3);
   } else if (S.mode === "shared") {
-    layer("rumble", 0.2, 1);
-    furnace(190);
-    layer("hum", shared.still < 0.3 ? 0.3 : 0, 0.6);
+    const racing = shared.boosting, done = shared.boostDone;
+    layer("rumble", racing ? 0.55 : 0.2, racing ? 0.4 : 1);
+    furnace(racing ? 420 : 190);
+    throat(racing ? 900 + 1500 * done : 700);
+    layer("hum", racing ? 0.5 : shared.still < 0.3 ? 0.3 : 0, racing ? 0.2 : 0.6);
+    if (racing && !raced) ignite(shared.boostMine);
+    if (!racing && raced) settle();
+    // an endless climb, however short or long it is, with a beat that quickens
+    climb(racing ? 0.3 + 0.35 * done : 0, racing ? 0.9 : 0, dt);
+    until -= dt;
+    if (racing && until <= 0) {
+      beat(++step, 0.6 + 0.4 * done);
+      until = 0.24 - 0.1 * done;
+    }
+    raced = racing;
   } else if (S.mode === "ride") {
     layer("rumble", 0, 0.3);
     layer("hum", 0, 0.3);
     layer("space", 1, 2);
     if (passed) chime(passed[1]);
   }
-  if (S.mode !== "round") {
+  if (S.mode !== "round" && S.mode !== "shared") {
     push = 0;
     climb(0, 0, dt);
   }
