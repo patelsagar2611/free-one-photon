@@ -21,6 +21,7 @@
 
 <div id="side">
   <div class="spot"><p class="hint" id="flag-hint" role="status" hidden></p><button id="flag-b" aria-label="Plant a flag" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 42V7"/><path class="f" d="M15 9l22 8.500L15 26z"/></svg></button></div>
+  <div class="spot"><div class="hint" id="join-hint" role="status" hidden><span id="join-news"></span><button id="join-x" aria-label="Close the news"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><button id="join" aria-label="The shared photon" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="f" cx="24" cy="24" r="6"/><path d="M24 4v8M24 36v8M4 24h8M36 24h8M10 10l5 5M33 33l5 5M38 10l-5 5M15 33l-5 5"/></svg><small>Together</small></button></div>
   <button id="medal"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M15 5l6 13M33 5l-6 13"/><circle cx="24" cy="30" r="12"/><path class="f" d="M24 23l2.200 4.600 5 .6-3.700 3.400 1 5L24 34.200l-4.500 2.400 1-5-3.700-3.400 5-.6z"/></svg><b id="medal-n" hidden></b><small><span id="medal-all"></span><i id="medal-l" hidden></i></small></button>
 </div>
 
@@ -56,7 +57,7 @@
           <span class="face"><small>Boost</small><b id="boost-n"></b><small id="boost-s"></small></span>
         </button>
       </div>
-      <button class="ghost" id="swap" hidden></button>
+      <div class="row" id="more" hidden><button class="ghost" id="call">Call for help</button><button class="ghost" id="swap"></button></div>
     </div>
     <div class="story" id="p-escape" hidden>
       <p class="year" id="esc" role="status"></p>
@@ -74,6 +75,7 @@
       <p id="sum"></p>
       <p id="where"></p>
       <div class="row"><button class="solid" id="again">Free the next photon</button><button class="ghost" id="copy">Copy my result</button></div>
+      <div id="invite" hidden><p id="invite-t"></p><button class="solid" id="invite-b"></button></div>
     </div>
   </footer>
 </main>
@@ -123,6 +125,10 @@
   <p>A round takes about a minute of holding, but it's all luck. Drag to look around. Scroll or pinch to zoom.</p>
   <h3>Flag <small>from your 4th photon</small></h3>
   <p>If you like, guess where the light will come out. Press the small flag at the side, then tap the Sun. You can move it until the photon is 70% of the way out.</p>
+  <h3>The shared photon <small>after your 1st photon</small></h3>
+  <p>One photon that everyone pushes together. It's much slower, so each push is 7 months instead of 570 years, and it stays where the last person left it. Your part of the path is gold.</p>
+  <p>The gold button is the <strong>boost</strong>. It fills while nobody pushes, and the first person to press it gets all of it. More badges make it stronger. It speeds up time, but it never aims, so the photon can also fall back.</p>
+  <p>You can push for 5 minutes a day. Whoever frees the photon chooses the name of the next one.</p>
   <h3>Badges</h3>
   <p>There are 16 to collect, and 4 legends that are much harder. The medal at the side opens your collection, and lights up when you earn a new one. They are saved in this browser only, so clearing its data removes them.</p>
   <p><button type="button" id="help-badges">See all badges</button></p>

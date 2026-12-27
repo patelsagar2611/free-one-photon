@@ -18,6 +18,12 @@ export type FromPage =
   /** For trying things out. A server that isn't on someone's own computer ignores it. */
   | { type: "test"; tank: number | null; depth: number | null };
 
+/**
+ * GET /now?since=: for a page that isn't connected. furthest and nearest are where it has been since about then,
+ * as distances from the centre.
+ */
+export type Now = { photon: number; name: number | null; depth: number; tank: number; visits: number; furthest: number; nearest: number };
+
 /** What is known about a photon that got out. name is its place in the list, in names.ts. */
 export type Gone = { photon: number; name: number; country: string | null };
 
@@ -43,9 +49,11 @@ export type FromServer =
       online: number;
       /** Years in the boost now, without any bonus. */
       tank: number;
+      /** Visits that have pushed this photon, ever. A browser compares it with what it was last time. */
+      visits: number;
     }
   /** mine: which of these points this page pushed, as [first, how many]. */
-  | { type: "moved"; photon: number; points: Vec[]; mine: [from: number, count: number][]; years: number; pushes: number; people: number; tank: number }
+  | { type: "moved"; photon: number; points: Vec[]; mine: [from: number, count: number][]; years: number; pushes: number; people: number; tank: number; visits: number }
   /** Show it over this many seconds. Pushing waits until then. */
   | { type: "boost"; photon: number; points: Vec[]; mine: boolean; years: number; seconds: number }
   /**

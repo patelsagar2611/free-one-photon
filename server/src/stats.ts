@@ -79,6 +79,13 @@ ${table("Phones and sharing", [
   ["Shared a result", n("share.result")],
   ["Shared a badge", n("share.badge")],
 ])}
+${table("The shared photon", [
+  ["Opened it", share("shared", "visit")],
+  ["From the end of a ride", n("shared.end")],
+  ["From the button at the side", n("shared.side")],
+  ["From a link", n("shared.link")],
+  ["Pressed Call for help", n("share.help")],
+], "Going in twice in one visit counts twice.")}
 ${table("Flags", [
   ["Within 10 degrees", n("flag.10")],
   ["10 to 30", n("flag.30")],

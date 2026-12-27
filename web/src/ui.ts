@@ -151,7 +151,7 @@ export function look() {
   $("speed").hidden = !offer;
   $("boost").hidden = S.mode !== "shared";
   if (S.mode !== "shared") $<HTMLButtonElement>("bounce").disabled = false;
-  say("swap", S.mode === "shared" ? "Back to your own photon" : "The shared photon");
+  $("more").hidden = S.mode !== "shared";
   if (S.mode !== "escape") resetView();
   if (S.mode !== "round" && S.mode !== "shared") $("eta").classList.remove("shout");
   readout();
@@ -314,8 +314,8 @@ for (const d of document.querySelectorAll("dialog"))
 export const canShare = "share" in navigator && matchMedia("(pointer:coarse)").matches;
 
 /** Phones open their own share menu. Everything else copies, and says so on the button. */
-export async function share(button: HTMLElement, text: string) {
-  const url = location.origin + location.pathname, was = button.textContent;
+export async function share(button: HTMLElement, text: string, together = false) {
+  const url = location.origin + location.pathname + (together ? "?shared=1" : ""), was = button.textContent;
   if (canShare) {
     try {
       await navigator.share({ text, url });

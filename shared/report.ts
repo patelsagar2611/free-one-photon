@@ -13,7 +13,9 @@ export type Report =
   | { type: "start"; nth: number }
   | { type: "round"; nth: number; years: number; taps: number; badges: BadgeId[]; flagOff: number | null }
   | { type: "ride"; nth: number; how: "watched" | "skipped" | "real" }
-  | { type: "share"; what: "result" | "badge" };
+  | { type: "share"; what: "result" | "badge" | "help" }
+  /** Someone opened the shared photon: from the end of a ride, the button at the side, or a link. */
+  | { type: "shared"; from: "end" | "side" | "link" };
 
 export const VERSION = 1;
 /** Longer than any real report. */
@@ -38,7 +40,7 @@ export function unpack(text: string): Report | null {
     return null;
   }
   if (!o || typeof o !== "object" || o.v !== VERSION) return null;
-  const { type, first, phone, back, freed, years, badges, nth, taps, flagOff, how, what } = o;
+  const { type, first, phone, back, freed, years, badges, nth, taps, flagOff, how, what, from } = o;
   switch (type) {
     case "visit":
       return typeof first === "boolean" && typeof phone === "boolean" && oneOf(["same", "next", "week", "later", null] as const, back) ? { type, first, phone, back } : null;
@@ -55,7 +57,9 @@ export function unpack(text: string): Report | null {
     case "ride":
       return whole(nth, 1, MAX_PHOTONS) && oneOf(["watched", "skipped", "real"] as const, how) ? { type, nth, how } : null;
     case "share":
-      return oneOf(["result", "badge"] as const, what) ? { type, what } : null;
+      return oneOf(["result", "badge", "help"] as const, what) ? { type, what } : null;
+    case "shared":
+      return oneOf(["end", "side", "link"] as const, from) ? { type, from } : null;
     default:
       return null;
   }
@@ -104,6 +108,10 @@ export function add(t: Totals, r: Report) {
       break;
     case "share":
       plus(`share.${r.what}`);
+      break;
+    case "shared":
+      plus("shared");
+      plus(`shared.${r.from}`);
   }
   return t;
 }

@@ -1,7 +1,7 @@
 // The shared photon: who is here, whose turn it is, and what is saved. The rules are in shared/together.ts.
 import { offer, usual } from "@free-one-photon/shared/names";
 import type { Vec } from "@free-one-photon/shared/physics";
-import { LIVE_VERSION, packPath, pathBytes, pathFrom, readPage, round4, type FromServer, type Gone } from "@free-one-photon/shared/protocol";
+import { LIVE_VERSION, packPath, pathBytes, pathFrom, readPage, round4, type FromServer, type Gone, type Now } from "@free-one-photon/shared/protocol";
 import { boost, boostYears, newShared, push, type Shared } from "@free-one-photon/shared/together";
 import type { Env } from "./index";
 
@@ -20,6 +20,8 @@ const MARKS = 200;
 const REPLAYS = 10;
 /** The names of this many earlier ones are shown on the Sun. */
 const NAMED = 3;
+/** What happened is kept in slots of this long, until the photon gets out, to tell people when they come back. */
+const SLOT = 600_000;
 /** Time to choose the next name, once the escape is on screen. */
 const CHOOSING = 30_000;
 
@@ -27,7 +29,7 @@ const CHOOSING = 30_000;
  * Kept with each connection, because memory is wiped when the object sleeps and connections are not.
  * who is the address, scrambled with key. country is two letters. All of it is gone when the connection closes.
  */
-type Card = { key: string; who: string; country: string | null; joined: boolean; pushedOn: number };
+type Card = { key: string; /** This visit has been counted for the news. */ visited: boolean; who: string; country: string | null; joined: boolean; pushedOn: number };
 type Allowance = { pushes: number; messages: number; at: number; ignored: number };
 type Row = { number: number; years: number; x: number; y: number; z: number; furthest: number; pushes: number; people: number; tank: number; pushed_at: number; path: ArrayBuffer };
 
@@ -35,6 +37,8 @@ export class Live {
   private photon: Shared;
   /** Browsers that have pushed this photon. */
   private people = 0;
+  /** Visits that have pushed it. Someone who comes back later counts again. */
+  private visits = 0;
   private marks: Vec[];
   private key: string;
   private allowances = new Map<WebSocket, Allowance>();
@@ -49,6 +53,8 @@ export class Live {
   private saving = 0;
   /** A boost is being shown until then. */
   private busyUntil = 0;
+  /** What has happened since the last save, for the news. */
+  private fresh = { visitors: 0, furthest: 0, nearest: 1 };
   /** Someone is choosing the name of the photon that has just started. */
   private choosing: { by: WebSocket; offer: number[]; timer: number } | null = null;
 
@@ -65,6 +71,8 @@ export class Live {
     // separate, because a photon has a name before it has got out
     sql.exec("CREATE TABLE IF NOT EXISTS about (number INTEGER PRIMARY KEY, name INTEGER NOT NULL, country TEXT)");
 
+    sql.exec("CREATE TABLE IF NOT EXISTS news (photon INTEGER NOT NULL, slot INTEGER NOT NULL, visitors INTEGER NOT NULL, furthest REAL NOT NULL, nearest REAL NOT NULL, PRIMARY KEY (photon, slot)) WITHOUT ROWID");
+
     const [row] = sql.exec<Row>("SELECT * FROM photon").toArray();
     if (row) {
       const { number, years, x, y, z, furthest, pushes, tank } = row;
@@ -74,6 +82,7 @@ export class Live {
       this.photon = newShared(1, Date.now());
       this.save(); // the boost fills from now on, even if nobody comes for days
     }
+    this.visits = sql.exec<{ n: number | null }>("SELECT SUM(visitors) AS n FROM news WHERE photon = ?", this.photon.number).one().n ?? 0;
     this.marks = sql.exec<{ x: number; y: number; z: number }>("SELECT x, y, z FROM escapes ORDER BY number DESC LIMIT ?", MARKS).toArray().map(({ x, y, z }) => round4([x, y, z]));
     // after a sleep, people may still be connected: scramble new addresses the same way as theirs
     this.key = this.card(ctx.getWebSockets()[0])?.key ?? crypto.randomUUID();
@@ -86,7 +95,7 @@ export class Live {
     if (this.ctx.getWebSockets().filter((ws) => this.card(ws)?.who === who).length >= CONNECTIONS) return new Response(null, { status: 429 });
     const { 0: page, 1: ws } = new WebSocketPair();
     this.ctx.acceptWebSocket(ws); // lets the object sleep while people only watch
-    this.keep(ws, { key: this.key, who, country: /^[A-Z]{2}$/.test(country) && country !== "XX" ? country : null, joined: false, pushedOn: 0 });
+    this.keep(ws, { key: this.key, visited: false, who, country: /^[A-Z]{2}$/.test(country) && country !== "XX" ? country : null, joined: false, pushedOn: 0 });
     return new Response(null, { status: 101, webSocket: page });
   }
 
@@ -129,7 +138,7 @@ export class Live {
       const { number, years, pos, furthest, pushes, path } = this.photon;
       this.tell(ws, {
         type: "hello", v: LIVE_VERSION, photon: number, name: this.choosing ? null : this.name(number), years, pos: round4(pos), furthest, path: packPath(path), marks: this.marks, gone: this.gone(),
-        pushes, people: this.people, online: this.here().length, tank: boostYears(this.photon, now),
+        pushes, people: this.people, online: this.here().length, tank: boostYears(this.photon, now), visits: this.visits,
       });
       this.sendSoon();
       return;
@@ -158,6 +167,7 @@ export class Live {
       mine.push([this.waiting.points.length, points.length]);
       this.waiting.by.set(ws, mine);
       this.waiting.points.push(...points);
+      this.saw(points);
       if (this.photon.out) this.escape(ws, now);
       else {
         this.sendSoon();
@@ -167,6 +177,7 @@ export class Live {
       const b = boost(this.photon, m.badges, now, Math.random);
       if (!b) return;
       this.meet(ws, card, m.first);
+      this.saw(b.points);
       this.busyUntil = now + b.seconds * 1000;
       this.send();
       const points = b.points.map(round4);
@@ -182,14 +193,46 @@ export class Live {
       }
       this.photon.pushedAt = now;
       this.save();
+      this.saw([this.photon.pos]);
       for (const one of this.here()) this.message(one, '{"type":"join"}');
     }
+  }
+
+  /* ---------- news ---------- */
+  private saw(points: Vec[]) {
+    for (const p of points) {
+      const r = Math.min(1, Math.hypot(...p));
+      this.fresh.furthest = Math.max(this.fresh.furthest, r);
+      this.fresh.nearest = Math.min(this.fresh.nearest, r);
+    }
+  }
+
+  /** since is a time, or 0. */
+  now(since: number): Now {
+    const { number, pos, furthest } = this.photon;
+    const [n] = this.ctx.storage.sql
+      .exec<{ furthest: number | null; nearest: number | null }>("SELECT MAX(furthest) AS furthest, MIN(nearest) AS nearest FROM news WHERE photon = ? AND slot >= ?", number, Math.floor(since / SLOT))
+      .toArray();
+    return {
+      photon: number,
+      name: this.choosing ? null : this.name(number),
+      depth: Math.hypot(...pos),
+      tank: boostYears(this.photon, Date.now()),
+      visits: this.visits,
+      // what isn't saved yet counts too
+      furthest: Math.min(furthest, Math.max(n.furthest ?? 0, this.fresh.furthest)),
+      nearest: Math.min(n.nearest ?? 1, this.fresh.nearest),
+    };
   }
 
   /** Counts someone's first push on this photon. */
   private meet(ws: WebSocket, card: Card, first: boolean) {
     if (card.pushedOn === this.photon.number) return;
-    this.keep(ws, { ...card, pushedOn: this.photon.number });
+    if (!card.visited) {
+      this.fresh.visitors++;
+      this.visits++;
+    }
+    this.keep(ws, { ...card, visited: true, pushedOn: this.photon.number });
     if (first) this.people++;
   }
 
@@ -225,6 +268,7 @@ export class Live {
       const { sql } = this.ctx.storage;
       sql.exec("INSERT INTO escapes VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)", number, years, x, y, z, pushes, people, now, pathBytes(path));
       sql.exec("UPDATE escapes SET path = NULL WHERE number = ?", number - REPLAYS);
+      sql.exec("DELETE FROM news WHERE photon <= ?", number);
       this.write(it);
       const last = new Map(sql.exec<{ name: number; last: number }>("SELECT name, MAX(number) AS last FROM about GROUP BY name").toArray().map((r) => [r.name, r.last]));
       names = offer(last);
@@ -234,7 +278,9 @@ export class Live {
     this.send();
     for (const ws of this.here()) this.tell(ws, { type: "escape", ...it, years, exit, pushes, people, mine: ws === by, tank, offer: ws === by ? names : null });
     this.photon = newShared(number + 1, now, tank);
+    this.fresh = { visitors: 0, furthest: 0, nearest: 1 }; // nobody needs news of a photon that is gone
     this.people = 0;
+    this.visits = 0;
     this.save();
     const wait = Math.max(0, this.busyUntil - now) + CHOOSING;
     this.choosing = { by, offer: names, timer: setTimeout(() => this.settle(), wait) as unknown as number };
@@ -280,7 +326,7 @@ export class Live {
     if (points.length) {
       this.waiting = { points: [], by: new Map() };
       const { number, years, pushes, tank } = this.photon, short = points.map(round4);
-      for (const ws of everyone) this.tell(ws, { type: "moved", photon: number, points: short, mine: by.get(ws) ?? [], years, pushes, people: this.people, tank });
+      for (const ws of everyone) this.tell(ws, { type: "moved", photon: number, points: short, mine: by.get(ws) ?? [], years, pushes, people: this.people, tank, visits: this.visits });
     }
     if (this.crowd) {
       this.crowd = false;
@@ -303,5 +349,14 @@ export class Live {
         pushes = excluded.pushes, people = excluded.people, tank = excluded.tank, pushed_at = excluded.pushed_at, path = excluded.path`,
       number, years, x, y, z, furthest, pushes, this.people, tank, pushedAt, pathBytes(path),
     );
+    const n = this.fresh;
+    if (!n.furthest) return;
+    const slot = Math.floor(Date.now() / SLOT);
+    this.ctx.storage.sql.exec(
+      `INSERT INTO news VALUES (?, ?, ?, ?, ?) ON CONFLICT (photon, slot) DO UPDATE SET visitors = visitors + excluded.visitors,
+        furthest = MAX(furthest, excluded.furthest), nearest = MIN(nearest, excluded.nearest)`,
+      number, slot, n.visitors, n.furthest, n.nearest,
+    );
+    this.fresh = { visitors: 0, furthest: 0, nearest: 1 };
   }
 }

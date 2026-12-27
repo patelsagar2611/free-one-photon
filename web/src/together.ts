@@ -3,13 +3,14 @@ import { BADGES } from "@free-one-photon/shared/badges";
 import { BOOST_AN_HOUR, BOOST_FULL, BOOST_LEAST, PUSHES_A_DAY, QUIET_SECONDS } from "@free-one-photon/shared/limits";
 import { nameAt } from "@free-one-photon/shared/names";
 import { MAX_STEP_YEARS, type Vec } from "@free-one-photon/shared/physics";
-import { LIVE_VERSION, packPath, unpackPath, type FromServer, type Gone } from "@free-one-photon/shared/protocol";
+import { LIVE_VERSION, packPath, unpackPath, type FromServer, type Gone, type Now } from "@free-one-photon/shared/protocol";
 import { bonus, boostYears } from "@free-one-photon/shared/together";
 import { $, calm } from "./dom";
+import { count } from "./count";
 import * as live from "./live";
 import { showMarks } from "./scene/sun";
 import { S, saved } from "./state";
-import { look, nf, note, others, say, up } from "./ui";
+import { look, nf, note, others, say, share, up } from "./ui";
 
 const SUN_KM = 695_700;
 
@@ -56,6 +57,28 @@ function keep() {
 }
 setInterval(keep, 2000);
 addEventListener("pagehide", keep);
+
+/** Their last look: when, at which photon, its name, and how many visits it had had. In a place of its own, because it's written often. */
+const LOOK = `${KEY}-look`;
+type Look = { at: number; photon: number; name: number; visits: number };
+function lastLook(): Look | null {
+  try {
+    const o = JSON.parse(localStorage.getItem(LOOK)!);
+    return [o.at, o.photon, o.name, o.visits].every(Number.isFinite) ? o : null;
+  } catch {
+    return null;
+  }
+}
+/** Away for less than this is no news if somebody came, and if nobody did, in milliseconds. */
+const AWAY = 2 * 60_000, QUIET = 10 * 60_000;
+/** Visits to this photon, as the server last said. */
+let visits = 0;
+setInterval(() => {
+  if (S.mode !== "shared" || !shared.ready || !shared.photon || shared.name === null || trip.now || document.hidden) return;
+  try {
+    localStorage.setItem(LOOK, JSON.stringify({ at: Date.now(), photon: shared.photon, name: shared.name, visits }));
+  } catch {}
+}, 3000);
 
 const leftToday = () => {
   if (own.day !== today()) {
@@ -107,6 +130,8 @@ export const trip = {
   next: null as number | null,
   /** The story takes over here, for the ride. */
   ride: () => {},
+  /** Puts a new solo photon ready, if the last one has already landed. */
+  solo: () => {},
 };
 /** Three names to choose from, and until when. */
 type Choice = { offer: number[]; until: number };
@@ -190,6 +215,7 @@ function hear(m: FromServer) {
     shared.path = [...unpackPath(m.path), m.pos];
     shared.queue.length = 0;
     shared.version++;
+    visits = m.visits;
     shown = m.years;
     // it was filling already, so don't wait to see if anybody pushes. The next push puts it right
     const quiet = QUIET_SECONDS * 1000;
@@ -210,6 +236,7 @@ function hear(m: FromServer) {
     own.pushes += mine.size;
     shared.years = m.years;
     shared.pushes = m.pushes;
+    visits = m.visits;
     tank = { tank: m.tank, pushedAt: Date.now() };
   } else if (m.type === "boost") {
     while (shared.queue.length) arrive(shared.queue.shift()!);
@@ -294,6 +321,7 @@ export function goOn() {
   live.send({ type: "join" });
 }
 $("skip").onclick = goOn;
+
 
 /* ---------- choosing the next name ---------- */
 function choose(pick: number) {
@@ -388,8 +416,15 @@ export function head(): Vec {
 }
 
 /* ---------- coming and going ---------- */
-export function enter() {
+export function enter(from: "end" | "side" | "link") {
+  count({ type: "shared", from });
+  // so a refresh comes back here
+  history.replaceState(null, "", "?shared=1");
+  document.body.dataset.trip = "";
+  hint("");
+  $("join").classList.remove("fresh");
   S.mode = "shared";
+  say("swap", saved.seen ? "Your own photon" : "Free your own");
   waiting = 0;
   shared.still = Infinity;
   look();
@@ -413,7 +448,10 @@ export function leave() {
   trip.now = null;
   shared.news = false;
   showMarks();
+  history.replaceState(null, "", location.pathname);
+  trip.solo();
   S.mode = saved.seen ? "round" : "intro";
+  invite();
   look();
 }
 
@@ -451,6 +489,8 @@ function boostButton() {
   b.classList.toggle("on", on);
 }
 
+/** Kilometres to the surface, as text. */
+const far = () => nf(Math.max(0, Math.round(((1 - Math.hypot(...head())) * SUN_KM) / 100) * 100));
 const title = () => (shared.name === null ? { name: "the next photon", language: "" } : nameAt(shared.name));
 
 /** For someone who was away: when it got out, and what they gave. */
@@ -484,7 +524,7 @@ function words() {
   say("sub", !known ? "" : language ? `It means "light" in ${language}.` : "Someone is choosing its name.");
   say("cmp", known ? `${name[0].toUpperCase()}${name.slice(1)} has been inside the Sun for ${nf(Math.floor(shown))} years. Everyone pushes this photon, so each push is 7 months, not 570 years.` : "");
   say("f1", !shared.ready ? "" : shared.online > 1 ? `${nf(shared.online)} people here now` : "Just you here now");
-  say("f2", known ? `${nf(Math.max(0, Math.round(((1 - Math.hypot(...head())) * SUN_KM) / 100) * 100))} km to the surface` : "");
+  say("f2", known ? `${far()} km to the surface` : "");
   say("f3", known && own.pushes ? `Yours: ${nf(own.pushes)} of ${nf(shared.pushes)} pushes` : known ? `${nf(shared.pushes)} ${shared.pushes === 1 ? "push" : "pushes"} so far` : "");
   boostButton();
   $<HTMLButtonElement>("bounce").disabled = !shared.ready || shared.boosting || shared.out || leftToday() < 1;
@@ -493,10 +533,56 @@ function words() {
 
 others.shared = { push, words };
 
-/* ---------- the way in, for now ---------- */
-if (new URLSearchParams(location.search).has("shared")) {
-  $("swap").hidden = false;
-  $("swap").onclick = () => (S.mode === "shared" ? leave() : enter());
+/* ---------- the way in ---------- */
+$("swap").onclick = leave;
+$("join").onclick = () => enter("side");
+$("invite-b").onclick = () => enter("end");
+$("call").onclick = () => {
+  count({ type: "share", what: "help" });
+  share($("call"), `${title().name} is ${far()} km from getting out of the Sun, and everyone can push. Come and help.`, true);
+};
+
+/** What happened to the shared photon since they last looked at it, or nothing. */
+function whatHappened(look: Look, now: Now) {
+  const { name } = nameAt(look.name), away = Date.now() - look.at;
+  if (away < AWAY) return "";
+  if (now.photon !== look.photon) return now.photon > look.photon ? `${name} got out while you were away!` : "";
+  const visitors = now.visits - look.visits;
+  if (visitors < 1) return away < QUIET ? "" : `Nobody has pushed ${name} since you left. The boost is ${now.tank >= BOOST_FULL ? "full" : "filling up"}.`;
+  const who = `While you were away, ${visitors === 1 ? "1 visitor" : `${nf(visitors)} visitors`} pushed ${name}.`;
+  if (now.furthest >= 0.9) return `${who} ${now.depth < 0.8 ? "It nearly got out, then fell back." : "It's close to the surface."}`;
+  return now.furthest - now.nearest > 0.4 && now.depth < now.nearest + 0.15 ? `${who} It fell a long way back in.` : who;
+}
+
+/** The news stays beside the button until they push their own photon. The button stays lit until they go and look. */
+let hinted = 0;
+$("bounce").addEventListener("pointerdown", () => hint(""));
+addEventListener("keydown", (e) => e.code === "Space" && S.mode === "round" && hint(""));
+// the whole box closes it, because × is a small target on a phone
+$("join-hint").onclick = () => hint("");
+function hint(text: string) {
+  clearTimeout(hinted);
+  $("join-hint").hidden = !text;
+  if (!text) return;
+  say("join-news", text);
+  hinted = window.setTimeout(() => hint(""), 15_000);
+}
+
+let asked = -1e9;
+/** Solo people hear about the shared photon once they have freed one, and only if the server is there. */
+export async function invite() {
+  if (!saved.freed || performance.now() - asked < 20_000) return;
+  asked = performance.now();
+  const look = lastLook(), now = await live.peek(look?.at ?? 0);
+  $("join").hidden = $("invite").hidden = !now;
+  if (!now) return hint("");
+  const name = now.name === null ? "the next photon" : nameAt(now.name).name, km = nf(Math.max(0, Math.round(((1 - now.depth) * SUN_KM) / 1000) * 1000));
+  const news = look ? whatHappened(look, now) : "", where = now.name === null ? "The next one has just started." : `${name} is ${km} km from the surface${now.tank >= BOOST_FULL ? ", and the boost is full" : ""}.`;
+  say("invite-t", news ? `${news} ${where}` : `Everyone is pushing one photon together. ${where}`);
+  say("invite-b", `Push ${name}`);
+  $("join").classList.toggle("fresh", !!news);
+  // on the end screen, the box says it
+  hint(S.mode === "round" ? news : "");
 }
 
 /** Only while developing: the buttons that a real server ignores. */

@@ -12,6 +12,7 @@ const good: Report[] = [
   { type: "round", nth: 4, years: 90_000, taps: 160, badges: [], flagOff: 28 },
   { type: "ride", nth: 1, how: "skipped" },
   { type: "share", what: "badge" },
+  { type: "shared", from: "link" },
 ];
 
 describe("reading reports", () => {
@@ -56,7 +57,7 @@ describe("totals", () => {
       before: 1, "before.freed.3-5": 1, "before.photons": 4, "before.years": 690_001, "before.badge.first": 1, "before.badge.close": 1,
       opening: 1, "start.2": 1,
       round: 2, "round.1": 1, "round.3-5": 1, years: 302_400, taps: 470, "badge.first": 1, "badge.old": 1, "flag.30": 1,
-      "ride.skipped.1": 1, "share.badge": 1,
+      "ride.skipped.1": 1, "share.badge": 1, shared: 1, "shared.link": 1,
     });
     expect(sum([t, t]).years).toBe(604_800);
   });

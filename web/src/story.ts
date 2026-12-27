@@ -86,6 +86,9 @@ const SPEED_UP = 5;
 let place = home();
 const sharedTrip = () => together.trip.now;
 together.trip.ride = startRide;
+together.trip.solo = () => {
+  if (round.out) fresh();
+};
 
 /** Goes straight on from the escape. The first picture of the ride is the last one of the escape. */
 function startRide() {
@@ -201,6 +204,7 @@ function arrive(skipped = false) {
       say("sum", sum);
       badge();
       showEarned();
+      together.invite();
     }
     resetSky();
     look();
@@ -208,12 +212,17 @@ function arrive(skipped = false) {
   });
 }
 
-$("again").onclick = () => {
-  if (sharedTrip()) return together.goOn();
+/** Puts the next solo photon ready. */
+function fresh() {
   nextRound();
   S.joined = false;
   clearPath();
   newRoundBadges();
+}
+
+$("again").onclick = () => {
+  if (sharedTrip()) return together.goOn();
+  fresh();
   S.mode = "round";
   look();
   icon();
@@ -222,7 +231,7 @@ $("again").onclick = () => {
 $("copy").onclick = () => {
   const t = sharedTrip();
   if (t) {
-    share($("copy"), `${t.mine ? "I freed" : t.yours ? "I helped free" : "I watched the escape of"} ${t.name}, a photon that everyone pushes out of the Sun together. It took ${roughly(t.years)} years.`);
+    share($("copy"), `${t.mine ? "I freed" : t.yours ? "I helped free" : "I watched the escape of"} ${t.name}, a photon that everyone pushes out of the Sun together. It took ${roughly(t.years)} years.`, true);
     return;
   }
   count({ type: "share", what: "result" });

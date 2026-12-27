@@ -1,5 +1,5 @@
 // The connection to the shared photon. It finds its own way back when it's lost.
-import { readServer, type FromPage, type FromServer } from "@free-one-photon/shared/protocol";
+import { readServer, type FromPage, type FromServer, type Now } from "@free-one-photon/shared/protocol";
 import { SERVER } from "./count";
 
 const WAITS = [1, 2, 4, 8, 15, 30];
@@ -30,6 +30,18 @@ export function leave() {
   clearTimeout(retry);
   ws?.close();
   ws = null;
+}
+
+/** Where the shared photon is now, and where it has been since then, without joining. Null if the server can't say, and then nobody needs to know. */
+export async function peek(since: number): Promise<Now | null> {
+  if (!SERVER) return null;
+  try {
+    const r = await fetch(`${SERVER}/now?since=${since}`, { credentials: "omit", signal: AbortSignal.timeout(5000) });
+    const now = (await r.json()) as Now;
+    return r.ok && now.photon > 0 ? now : null;
+  } catch {
+    return null;
+  }
 }
 
 function open() {

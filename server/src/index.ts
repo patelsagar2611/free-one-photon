@@ -22,7 +22,7 @@ const answer = (status: number, text: string | null = null, headers: Record<stri
 
 export default {
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     const address = request.headers.get("cf-connecting-ip") ?? "";
     const room = () => env.PHOTON.get(env.PHOTON.idFromName("world"));
 
@@ -36,6 +36,13 @@ export default {
       const inside = new Request(request);
       inside.headers.set("x-country", String(request.cf?.country ?? ""));
       return room().fetch(inside);
+    }
+
+    // for a page that isn't connected, such as the end of a solo ride
+    if (pathname === "/now") {
+      if (request.method !== "GET") return answer(405);
+      if (!ours) return answer(403);
+      return answer(200, JSON.stringify(await room().now(Number(searchParams.get("since")) || 0)), { "content-type": "application/json", "access-control-allow-origin": request.headers.get("origin")! });
     }
 
     if (pathname === "/count") {
