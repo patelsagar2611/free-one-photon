@@ -11,8 +11,15 @@ export type FromPage =
   /** first: this browser hasn't pushed this photon before. */
   | { type: "push"; count: number; first: boolean }
   | { type: "boost"; badges: number; first: boolean }
+  /** Which of the three names on offer the next photon gets. Only from the person who freed the last one. */
+  | { type: "name"; pick: number }
+  /** Asks how an earlier photon got out. */
+  | { type: "replay"; photon: number }
   /** For trying things out. A server that isn't on someone's own computer ignores it. */
   | { type: "test"; tank: number | null; depth: number | null };
+
+/** What is known about a photon that got out. name is its place in the list, in names.ts. */
+export type Gone = { photon: number; name: number; country: string | null };
 
 export type FromServer =
   /** Everything there is to know. Sent after joining, and it replaces whatever the page had. */
@@ -20,6 +27,8 @@ export type FromServer =
       type: "hello";
       v: number;
       photon: number;
+      /** null while someone is choosing it. */
+      name: number | null;
       years: number;
       pos: Vec;
       furthest: number;
@@ -27,6 +36,8 @@ export type FromServer =
       path: string;
       /** Where the latest ones came out, newest first. */
       marks: Vec[];
+      /** The latest few of those. */
+      gone: Gone[];
       pushes: number;
       people: number;
       online: number;
@@ -37,15 +48,22 @@ export type FromServer =
   | { type: "moved"; photon: number; points: Vec[]; mine: [from: number, count: number][]; years: number; pushes: number; people: number; tank: number }
   /** Show it over this many seconds. Pushing waits until then. */
   | { type: "boost"; photon: number; points: Vec[]; mine: boolean; years: number; seconds: number }
-  /** Follows the last move or boost. The next photon has already started, with this much in its boost. */
-  | { type: "escape"; photon: number; years: number; exit: Vec; pushes: number; people: number; mine: boolean; tank: number }
+  /**
+   * Follows the last move or boost. The next photon has already started, with this much in its boost.
+   * country: where the person who freed it was, as two letters. offer: only for that person, three names for the next one.
+   */
+  | ({ type: "escape"; years: number; exit: Vec; pushes: number; people: number; mine: boolean; tank: number; offer: number[] | null } & Gone)
+  | { type: "named"; photon: number; name: number }
+  /** path is null if it's too long ago. All of it is null if there is no such photon. */
+  | ({ type: "replay"; years: number; exit: Vec; pushes: number; people: number; at: number; path: string | null } & Gone)
+  | { type: "replay"; photon: null }
   | { type: "online"; count: number };
 
 /** Reads a message from the server. It's ours, so this only guards against a broken one, or a newer kind. */
 export function readServer(text: unknown): FromServer | null {
   try {
     const m = JSON.parse(text as string);
-    return ["hello", "moved", "boost", "escape", "online"].includes(m?.type) ? m : null;
+    return ["hello", "moved", "boost", "escape", "named", "replay", "online"].includes(m?.type) ? m : null;
   } catch {
     return null;
   }
@@ -61,12 +79,14 @@ export function readPage(text: unknown): FromPage | null {
     return null;
   }
   if (!o || typeof o !== "object") return null;
-  const { type, count, badges, tank = null, depth = null } = o, first = o.first === true;
+  const { type, count, badges, tank = null, depth = null, pick, photon } = o, first = o.first === true;
   const whole = (x: unknown, min: number, max: number): x is number => Number.isInteger(x) && (x as number) >= min && (x as number) <= max;
   const upTo = (x: unknown, max: number): x is number | null => x === null || (typeof x === "number" && x >= 0 && x <= max);
   if (type === "join") return { type };
   if (type === "push" && whole(count, 1, 10)) return { type, count, first };
   if (type === "boost" && whole(badges, 0, 100)) return { type, badges, first };
+  if (type === "name" && whole(pick, 0, 2)) return { type, pick };
+  if (type === "replay" && whole(photon, 1, 1e9)) return { type, photon };
   if (type === "test" && upTo(tank, 24_000) && upTo(depth, 0.9999)) return { type, tank, depth };
   return null;
 }

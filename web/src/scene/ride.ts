@@ -23,15 +23,21 @@ sun.scale.setScalar(SUN);
 const map = new T.TextureLoader().load(land);
 map.wrapS = T.RepeatWrapping;
 map.minFilter = T.LinearFilter;
+/** The place that faces us, where the light lands: latitude and longitude, in radians. */
+const at = { value: new T.Vector2() };
+/** In degrees. Without a place, it's India. */
+export const landAt = (place: { lat: number; lon: number } | null) => at.value.set(place?.lat ?? 20, place?.lon ?? 78).multiplyScalar(Math.PI / 180);
+landAt(null);
+
 const earth = new T.Mesh(
   ball,
   new T.ShaderMaterial({
-    uniforms: { ...U, uL: { value: map } },
+    uniforms: { ...U, uL: { value: map }, uAt: at },
     vertexShader: "varying vec3 vN;void main(){vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader:
       NOISE +
-      `varying vec3 vN;uniform sampler2D uL;uniform float uT;void main(){vec3 n=normalize(vN);float a=.35;float y=n.y*cos(a)+n.z*sin(a),z=-n.y*sin(a)+n.z*cos(a);
-    float la=asin(clamp(y,-1.,1.)),lo=1.361+atan(n.x,z);vec3 e=vec3(cos(la)*cos(lo),y,cos(la)*sin(lo));
+      `varying vec3 vN;uniform sampler2D uL;uniform float uT;uniform vec2 uAt;void main(){vec3 n=normalize(vN);float a=uAt.x;float y=n.y*cos(a)+n.z*sin(a),z=-n.y*sin(a)+n.z*cos(a);
+    float la=asin(clamp(y,-1.,1.)),lo=uAt.y+atan(n.x,z);vec3 e=vec3(cos(la)*cos(lo),y,cos(la)*sin(lo));
     float L=smoothstep(.35,.65,texture2D(uL,vec2(lo/6.28318+.5,la/3.14159+.5)).r);float t=fbm(e*6.);
     vec3 sea=mix(vec3(.05,.24,.5),vec3(.1,.45,.68),t);float dry=smoothstep(.62,.12,abs(abs(la)-.42)*2.2)*smoothstep(.35,.6,t+.08);
     vec3 land=mix(vec3(.16,.4,.17),vec3(.8,.63,.37),dry);land=mix(land,vec3(.95),smoothstep(1.13,1.25,abs(la)));vec3 c=mix(sea,land,L);

@@ -66,6 +66,12 @@ export const sunMat = () =>
     fragmentShader: SURFACE + "void main(){gl_FragColor=vec4(surface(normalize(vO),max(0.,dot(normalize(vN),normalize(vV))),uT*.12),1.);}",
   });
 
+/**
+ * 1 when the camera is inside, 0 when it's outside. The glass is almost clear where it faces you, which is right from
+ * outside. From inside, looking away from the middle, that is all there is to see, and it would be black.
+ */
+const inside = { value: 0 };
+
 /** 0 is see-through, 1 is solid. */
 const solid = { value: 0 };
 
@@ -87,12 +93,12 @@ const shell = (side: T.Side, strength: number) =>
       transparent: true,
       depthWrite: false,
       side,
-      uniforms: { ...U, ...hot, ...cold, uSolid: solid, uK: { value: strength } },
+      uniforms: { ...U, ...hot, ...cold, uSolid: solid, uIn: inside, uK: { value: strength } },
       vertexShader: shellVS,
       fragmentShader:
         SURFACE +
-        `uniform float uSolid,uK,uHeat,uChill;uniform vec3 uHot,uCold;void main(){float m=abs(dot(normalize(vN),normalize(vV)));vec3 c=surface(normalize(vO),m,uT*.12);
-    float bright=smoothstep(.35,1.1,c.r*.4+c.g*.9);float a=uK*(.02+.13*bright*bright+.9*pow(1.-m,3.));vec3 o=normalize(vO);float d=1.-dot(o,uHot);float g=exp(-d*45.)*uHeat;float ring=smoothstep(.05,0.,abs(fract(d*22.-uT*1.4)-.5)-.12)*exp(-d*16.)*uHeat;
+        `uniform float uSolid,uK,uIn,uHeat,uChill;uniform vec3 uHot,uCold;void main(){float m=abs(dot(normalize(vN),normalize(vV)));vec3 c=surface(normalize(vO),m,uT*.12);
+    float bright=smoothstep(.35,1.1,c.r*.4+c.g*.9);float a=uK*(.02+.13*bright*bright+.9*pow(1.-m,3.));a=max(a,uIn*(.07+.15*bright));vec3 o=normalize(vO);float d=1.-dot(o,uHot);float g=exp(-d*45.)*uHeat;float ring=smoothstep(.05,0.,abs(fract(d*22.-uT*1.4)-.5)-.12)*exp(-d*16.)*uHeat;
     c=mix(c,vec3(1.,.93,.66),min(1.,g+ring*.5));a=max(a,min(.85,g*.8+ring*.35));
     float k=exp(-(1.-dot(o,uCold))*30.)*uChill;c=mix(c,vec3(.13,.02,.07),k);a=max(a,k*.8);
     gl_FragColor=vec4(c,mix(min(a,1.),1.,uSolid));}`,
@@ -144,7 +150,7 @@ export function setMarks(list: Point[]) {
 showMarks();
 
 /** Rings of light spreading from the place it broke through. */
-const burst = dots(
+export const burst = dots(
   1,
   "uniform float uA;void main(){float r=length(gl_PointCoord-.5)*2.;float g=exp(-r*r*9.)*(1.-uA);float a=g+smoothstep(.07,0.,abs(r-uA*.93))*(1.-uA)+smoothstep(.05,0.,abs(r-uA*.6))*(1.-uA)*.7;if(a<.01)discard;gl_FragColor=vec4(mix(vec3(.72,.56,1.),vec3(1.),g),min(a,1.));}",
   "uniform vec2 uRes;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_PointSize=min(uRes.x,uRes.y)*.85;}",
@@ -156,7 +162,7 @@ const light = photon(130);
 /** Longest path drawn. The oldest part has almost faded into the Sun by then. */
 const MAX_PATH = 2600;
 const route = new Trail(MAX_PATH, 4, "#4a1fe0", "#b01873", "#fff6dc", true);
-const beam = new Trail(1, 5, "#ffffff", "#8d6bff", "#e9e0ff");
+export const beam = new Trail(1, 5, "#ffffff", "#8d6bff", "#e9e0ff");
 const glow = halo(2.3, "#c9531c");
 scene.add(stars.clone(), glow, back, core, front, filling, marks);
 over.add(route.m, burst, beam.m, light);
@@ -223,6 +229,24 @@ const ease = (x: number) => {
 /** The photon after it got out, for the ride to take over from. */
 export const leaving = { exit: [0, 0, 1] as Point, at: 1, speed: 0 };
 
+/** Everything about the escape but the camera. Returns where the photon is. */
+function leave(exit: Point, e: number) {
+  leaving.exit = exit;
+  leaving.at = calm ? 1.02 + 0.35 * ease(e - 0.4) : flown(e);
+  leaving.speed = 0.25 + 0.24 * e;
+  const at = exit.map((v) => v * leaving.at) as Point;
+  place(burst, exit);
+  beam.set(2, (i) => (i ? at : exit));
+  return at;
+}
+/** The same, for the shared photon. */
+export function leaveShared(exit: Point, e: number) {
+  burst.visible = e > 0 && e < 1.6 && !calm;
+  burst.material.uniforms.uA.value = Math.min(1, e / 1.6);
+  beam.m.visible = e > 0.1;
+  return leave(exit, e);
+}
+
 /** Steady at first and then faster, and never standing still. In Sun radii, from the centre. */
 const flown = (e: number) => 1 + 0.25 * e + 0.12 * e * e;
 
@@ -230,11 +254,13 @@ const flown = (e: number) => 1 + 0.25 * e + 0.12 * e * e;
  * Only the see-through Sun, with its marks, for a path that someone else draws.
  * light: 1 is the usual. Close to the middle everything glows, so less makes the path easier to see.
  */
-export function drawGlass(R: T.WebGLRenderer, light: number) {
+export function drawGlass(R: T.WebGLRenderer, light: number, exit?: Point, e = 0) {
   const lamps = [core, glow].map((m) => [m.material.uniforms.uC, m.material.uniforms.uC.value.clone()] as const);
   for (const [u] of lamps) u.value.multiplyScalar(light);
   back.material.uniforms.uK.value = 0.6 * light;
-  solid.value = gasA.value = hot.uHeat.value = hot.uBulge.value = cold.uChill.value = 0;
+  inside.value = 1 - ease((cam.position.length() - 0.8) / 0.3);
+  solid.value = exit ? ease((e - 0.2) / 1.1) : 0;
+  gasA.value = hot.uHeat.value = hot.uBulge.value = cold.uChill.value = 0;
   marks.material.uniforms.uShow.value = 1;
   R.setClearColor("#150a26");
   R.clear();
@@ -242,6 +268,7 @@ export function drawGlass(R: T.WebGLRenderer, light: number) {
   // solo uses the same Sun, so put everything back
   for (const [u, usual] of lamps) u.value.copy(usual);
   back.material.uniforms.uK.value = 0.6;
+  inside.value = 0;
 }
 
 export function drawSun(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
@@ -253,15 +280,7 @@ export function drawSun(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
   react(head, e, dt);
   let at = head;
 
-  if (e) {
-    const exit = path[path.length - 1];
-    leaving.exit = exit;
-    leaving.at = calm ? 1.02 + 0.35 * ease(e - 0.4) : flown(e);
-    leaving.speed = 0.25 + 0.24 * e;
-    at = exit.map((v) => v * leaving.at) as Point;
-    place(burst, exit);
-    beam.set(2, (i) => (i ? at : exit));
-  }
+  if (e) at = leave(path[path.length - 1], e);
   follow(o, at, dt);
   // the opening is still turning into the round
   join.k = Math.max(0, join.k - dt / JOIN_SECONDS);

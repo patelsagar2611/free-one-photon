@@ -31,7 +31,11 @@ export default {
 
     if (pathname === "/live") {
       if (request.headers.get("upgrade") !== "websocket") return answer(426);
-      return ours ? room().fetch(request) : answer(403);
+      if (!ours) return answer(403);
+      // Cloudflare knows the country. Set it here, so nobody can send one of their own
+      const inside = new Request(request);
+      inside.headers.set("x-country", String(request.cf?.country ?? ""));
+      return room().fetch(inside);
     }
 
     if (pathname === "/count") {

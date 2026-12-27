@@ -1,15 +1,15 @@
 // The shared photon, as one visitor sees it: what the server said, what this browser remembers, and the words.
 import { BADGES } from "@free-one-photon/shared/badges";
 import { BOOST_AN_HOUR, BOOST_FULL, BOOST_LEAST, PUSHES_A_DAY, QUIET_SECONDS } from "@free-one-photon/shared/limits";
-import { nameOf } from "@free-one-photon/shared/names";
-import type { Vec } from "@free-one-photon/shared/physics";
-import { LIVE_VERSION, packPath, unpackPath, type FromServer } from "@free-one-photon/shared/protocol";
+import { nameAt } from "@free-one-photon/shared/names";
+import { MAX_STEP_YEARS, type Vec } from "@free-one-photon/shared/physics";
+import { LIVE_VERSION, packPath, unpackPath, type FromServer, type Gone } from "@free-one-photon/shared/protocol";
 import { bonus, boostYears } from "@free-one-photon/shared/together";
-import { $ } from "./dom";
+import { $, calm } from "./dom";
 import * as live from "./live";
 import { showMarks } from "./scene/sun";
 import { S, saved } from "./state";
-import { look, nf, note, others, say } from "./ui";
+import { look, nf, note, others, say, up } from "./ui";
 
 const SUN_KM = 695_700;
 
@@ -25,6 +25,8 @@ const own = {
   photon: 0,
   /** Pushes on this photon, as the server counted them. */
   pushes: 0,
+  /** The latest photon whose escape they have seen. */
+  seen: 0,
   /** Pushes today, on any shared photon. */
   day: "",
   used: 0,
@@ -35,6 +37,7 @@ try {
   const whole = (x: unknown) => (Number.isInteger(x) && (x as number) > 0 ? (x as number) : 0);
   own.photon = whole(o.photon);
   own.pushes = whole(o.pushes);
+  own.seen = whole(o.seen);
   if (o.day === today()) {
     own.day = o.day;
     own.used = whole(o.used);
@@ -48,7 +51,7 @@ function keep() {
   if (!unsaved) return;
   unsaved = false;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ photon: own.photon, pushes: own.pushes, day: own.day, used: own.used, lengths: own.pieces.map((p) => p.length), points: packPath(own.pieces.flat()) }));
+    localStorage.setItem(KEY, JSON.stringify({ photon: own.photon, pushes: own.pushes, seen: own.seen, day: own.day, used: own.used, lengths: own.pieces.map((p) => p.length), points: packPath(own.pieces.flat()) }));
   } catch {}
 }
 setInterval(keep, 2000);
@@ -67,6 +70,8 @@ export const shared = {
   /** The server has told us everything at least once, and we are still connected. */
   ready: false,
   photon: 0,
+  /** Its place in the list of names. null while someone is choosing. */
+  name: null as number | null,
   years: 0,
   pushes: 0,
   online: 0,
@@ -75,6 +80,7 @@ export const shared = {
   pieces: own.pieces,
   /** Where earlier ones came out. */
   marks: [] as Vec[],
+  gone: [] as Gone[],
   /** Goes up whenever path or pieces change, so they are only sent to the graphics card then. */
   version: 0,
   /** Points on their way to being drawn, and whose they are. */
@@ -88,9 +94,30 @@ export const shared = {
   /** Whose, and how much of it has run, 0 to 1. */
   boostMine: false,
   boostDone: 0,
-  /** Out, and showing it until the next one starts. */
+  /** It's out, and flying. S.e has the seconds. */
   out: false,
+  /** They were away when it got out: offer to show it. */
+  news: false,
 };
+
+/** A photon that got out, for this visitor: from the moment it does until they go on to the next one. */
+export type Trip = { photon: number; name: string; years: number; pushes: number; people: number; country: string | null; mine: boolean; yours: number; replay: boolean };
+export const trip = {
+  now: null as Trip | null,
+  next: null as number | null,
+  /** The story takes over here, for the ride. */
+  ride: () => {},
+};
+/** Three names to choose from, and until when. */
+type Choice = { offer: number[]; until: number };
+let choice: Choice | null = null;
+/** How the story ends for someone who was away: the last stretch of the path, and when it was. */
+let ending: { part: Vec[]; at: number } | null = null;
+const ESCAPE_SECONDS = calm ? 2.5 : 3.4;
+/** A little less than the server allows. */
+const CHOOSE_SECONDS = 28;
+/** The last stretch of a replay: this many points, over this many seconds. */
+const LAST_POINTS = 340, LAST_SECONDS = 8;
 /** Points a second, while a boost runs. */
 let boostPace = 0;
 let tank = { tank: 0, pushedAt: 0 };
@@ -104,7 +131,6 @@ let failed = 0;
 let tooOld = false;
 /** The last thing someone else did, in seconds ago. */
 let othersPushed = Infinity;
-let goneText = "";
 /** What to do once everything waiting has been drawn. */
 let afterwards: (() => void) | null = null;
 
@@ -138,18 +164,29 @@ function hear(m: FromServer) {
       return;
     }
     // while an escape is still showing, the next photon can wait
-    if (shared.out || shared.queue.length || afterwards) {
+    if (trip.now) {
+      if (m.photon !== trip.now.photon) trip.next = m.name;
+      return;
+    }
+    if (shared.queue.length || afterwards) {
       if (m.photon !== shared.photon) return;
       while (shared.queue.length) arrive(shared.queue.shift()!);
     }
     failed = 0;
+    // theirs got out while they were away
+    if (own.photon && own.photon < m.photon && own.seen < own.photon) {
+      Object.assign(shared, { ready: true, online: m.online, marks: m.marks.slice(m.photon - own.photon), gone: [] });
+      trip.next = m.name;
+      live.send({ type: "replay", photon: own.photon });
+      return;
+    }
     begin(m.photon);
     // more of ours than there are: the server has started again from nothing
     if (own.pushes > m.pushes) {
       own.photon = 0;
       begin(m.photon);
     }
-    Object.assign(shared, { ready: true, photon: m.photon, years: m.years, pushes: m.pushes, online: m.online, marks: m.marks, part: 0, boosting: false, out: false });
+    Object.assign(shared, { ready: true, photon: m.photon, name: m.name, gone: m.gone, years: m.years, pushes: m.pushes, online: m.online, marks: m.marks, part: 0, boosting: false, out: false, news: false });
     shared.path = [...unpackPath(m.path), m.pos];
     shared.queue.length = 0;
     shared.version++;
@@ -159,6 +196,11 @@ function hear(m: FromServer) {
     tank = { tank: m.tank - (quiet / 3_600_000) * BOOST_AN_HOUR, pushedAt: Date.now() - quiet };
     look();
   } else if (m.type === "online") shared.online = m.count;
+  else if (m.type === "named") {
+    if (m.photon === shared.photon) shared.name = m.name;
+    else trip.next = m.name;
+    choice = null;
+  } else if (m.type === "replay") tell(m);
   else if (m.photon !== shared.photon || shared.out) return;
   else if (m.type === "moved") {
     justBoosted = false;
@@ -183,18 +225,99 @@ function hear(m: FromServer) {
     tank = { tank: 0, pushedAt: Date.now() };
     note(m.mine ? "Your boost!" : "Someone just used the boost.", Math.min(4, m.seconds));
   } else if (m.type === "escape") {
+    trip.next = null;
+    const { photon, name, years, pushes, people, country, mine } = m;
     afterwards = () => {
-      const { name } = nameOf(m.photon);
-      shared.out = true;
-      goneText = `${m.mine ? `You freed ${name}!` : `${name} is out!`} After ${nf(Math.round(m.years / 1000) * 1000)} years and ${nf(m.pushes)} pushes.`;
-      setTimeout(() => {
-        shared.out = false;
-        shared.still = Infinity;
-        live.send({ type: "join" });
-      }, 7000);
+      trip.now = { photon, name: nameAt(name).name, years, pushes, people, country, mine, yours: own.pushes, replay: false };
+      if (m.offer) choice = { offer: m.offer, until: performance.now() + CHOOSE_SECONDS * 1000 };
+      getOut();
     };
   }
 }
+
+/** The moment it breaks through. */
+function getOut() {
+  shared.out = true;
+  shared.marks = [shared.path[shared.path.length - 1], ...shared.marks];
+  shared.gone = [];
+  shared.version++;
+  S.e = 0;
+  own.seen = trip.now!.photon;
+  unsaved = true;
+  // it's on its way to Earth now, and the button must be let go
+  waiting = 0;
+  up();
+}
+
+/* ---------- for someone who was away ---------- */
+function tell(m: FromServer & { type: "replay" }) {
+  if (trip.now || m.photon !== own.photon) {
+    // nothing is known about it, so there is nothing to show
+    if (m.photon === null) goOn();
+    return;
+  }
+  trip.now = { photon: m.photon, name: nameAt(m.name).name, years: m.years, pushes: m.pushes, people: m.people, country: m.country, mine: false, yours: own.pushes, replay: true };
+  const path = m.path ? unpackPath(m.path) : [], cut = Math.max(1, path.length - LAST_POINTS);
+  ending = path.length > 1 ? { part: [...path.slice(cut, -1), m.exit], at: m.at } : { part: [], at: m.at };
+  Object.assign(shared, { photon: m.photon, name: m.name, years: m.years, pushes: m.pushes, news: true });
+  shared.path = path.length > 1 ? path.slice(0, cut) : [[0, 0, 0]];
+  shared.version++;
+  shown = m.years;
+  $("watch").hidden = !ending.part.length;
+  look();
+}
+
+$("watch").onclick = () => {
+  if (!shared.news || !ending) return;
+  shared.news = false;
+  shared.part = 0;
+  for (const p of ending.part) shared.queue.push({ p, mine: false });
+  const n = ending.part.length, seconds = Math.max(2, (LAST_SECONDS * n) / LAST_POINTS), years = Math.min(shared.years, n * MAX_STEP_YEARS);
+  boostPace = n / seconds;
+  running = { years, fill: 0, from: shared.years - years, points: n };
+  shared.boosting = true;
+  shared.boostMine = false;
+  shared.boostDone = 0;
+  afterwards = getOut;
+};
+
+/** On to the photon that everyone is pushing now. */
+export function goOn() {
+  own.seen = Math.max(own.seen, own.photon);
+  unsaved = true;
+  if (choice) choose(0);
+  trip.now = ending = null;
+  Object.assign(shared, { out: false, news: false, boosting: false, photon: 0, name: null, still: Infinity });
+  shared.queue.length = 0;
+  S.mode = "shared";
+  look();
+  live.send({ type: "join" });
+}
+$("skip").onclick = goOn;
+
+/* ---------- choosing the next name ---------- */
+function choose(pick: number) {
+  if (!choice) return;
+  live.send({ type: "name", pick });
+  trip.next = choice.offer[pick];
+  choice = null;
+}
+$("pick-b").onclick = (e) => {
+  const b = (e.target as Element).closest?.<HTMLElement>("[data-pick]");
+  if (b) choose(+b.dataset.pick!);
+};
+let offered: Choice | null = null;
+/** Runs by itself, because it goes on from the escape through the ride to the end. */
+setInterval(() => {
+  if (choice && performance.now() > choice.until) choose(0);
+  if (offered !== choice) {
+    offered = choice;
+    $("pick-b").innerHTML = (choice?.offer ?? []).map((n, i) => `<button class="solid" data-pick="${i}">${nameAt(n).name}</button>`).join("");
+  }
+  $("pick").hidden = !choice;
+  if (choice && trip.now) say("pick-t", `You freed ${trip.now.name}! Choose who's next. ${Math.ceil((choice.until - performance.now()) / 1000)} seconds left.`);
+  if (trip.now && S.mode === "end") say("again", trip.next === null ? "Push the next one" : `Push ${nameAt(trip.next).name}`);
+}, 200);
 
 /* ---------- what a visitor can do ---------- */
 /** Pushes not sent yet, and when some last were. */
@@ -223,6 +346,14 @@ $("boost").onclick = () => live.send({ type: "boost", badges: badges(), first: !
 
 /** Call every frame, with the seconds since the last one. */
 export function run(dt: number) {
+  if (shared.out) {
+    S.e += dt;
+    if (S.e >= ESCAPE_SECONDS) {
+      shared.out = false;
+      trip.ride();
+    }
+    return;
+  }
   flush();
   shared.still += dt;
   othersPushed += dt;
@@ -244,8 +375,9 @@ export function run(dt: number) {
   if (!queue.length) {
     shared.part = 0;
     shared.boosting = false;
-    afterwards?.();
+    const then = afterwards;
     afterwards = null;
+    then?.();
   }
 }
 
@@ -277,6 +409,9 @@ export function leave() {
   Object.assign(shared, { ready: false, out: false, boosting: false, photon: 0, part: 0 });
   shared.queue.length = 0;
   afterwards = null;
+  if (choice) choose(0);
+  trip.now = null;
+  shared.news = false;
   showMarks();
   S.mode = saved.seen ? "round" : "intro";
   look();
@@ -285,9 +420,13 @@ export function leave() {
 /* ---------- words ---------- */
 function status() {
   if (tooOld) return "There's a newer version. Please refresh the page.";
-  if (shared.out) return goneText;
+  const t = trip.now;
+  // the box with the names says it already
+  if (t && shared.out) return choice ? "" : t.mine ? `You freed ${t.name}!` : `${t.name} is out!`;
+  if (t && shared.news) return "";
+  if (t) return "The last stretch, once more.";
   if (!shared.ready) return failed > 2 ? "The shared photon is resting. Your own one is still here." : failed ? "Lost the connection. Trying again." : "Finding the shared photon.";
-  const { name } = nameOf(shared.photon);
+  const { name } = title();
   if (shared.boosting) return "Time is racing. Nobody knows where it will end up.";
   if (leftToday() < 1) return "That's all your pushes for today. Come back tomorrow.";
   if (shared.still < 3 && justBoosted) return "The boost is used up. It fills again while nobody pushes.";
@@ -312,11 +451,38 @@ function boostButton() {
   b.classList.toggle("on", on);
 }
 
+const title = () => (shared.name === null ? { name: "the next photon", language: "" } : nameAt(shared.name));
+
+/** For someone who was away: when it got out, and what they gave. */
+function newsWords(t: Trip) {
+  const day = new Date(ending!.at).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  say("dist", t.name);
+  say("sub", shared.news ? "It got out while you were away." : "");
+  say("cmp", `${t.name} got out on ${day}, after ${nf(Math.round(t.years / 1000) * 1000)} years.`);
+  say("f1", t.yours ? `You gave ${nf(t.yours)} of its ${nf(t.pushes)} pushes` : `It took ${nf(t.pushes)} pushes`);
+  say("f2", `${nf(t.people)} ${t.people === 1 ? "person" : "people"} pushed it`);
+  say("f3", "");
+  say("skip", $("watch").hidden ? "Go on" : "Skip");
+}
+
 function words() {
-  const known = shared.photon > 0, { name, language } = nameOf(shared.photon || 1);
-  say("dist", known ? name : "");
-  say("sub", known ? `It means "light" in ${language}.` : "");
-  say("cmp", known ? `${name} has been inside the Sun for ${nf(Math.floor(shown))} years. Everyone pushes this photon, so each push is 7 months, not 570 years.` : "");
+  const known = shared.photon > 0, { name, language } = title(), t = trip.now;
+  $("news").hidden = !shared.news;
+  $("p-play").classList.toggle("quiet", !!t);
+  if (t && shared.out) {
+    // nothing to read now but the moment itself
+    say("dist", t.name);
+    say("sub", `Out, after ${nf(Math.round(t.years / 1000) * 1000)} years inside the Sun.`);
+    for (const id of ["cmp", "f1", "f2", "f3"]) say(id, "");
+    return status();
+  }
+  if (t?.replay) {
+    newsWords(t);
+    return status();
+  }
+  say("dist", !known ? "" : shared.name === null ? "Who's next?" : name);
+  say("sub", !known ? "" : language ? `It means "light" in ${language}.` : "Someone is choosing its name.");
+  say("cmp", known ? `${name[0].toUpperCase()}${name.slice(1)} has been inside the Sun for ${nf(Math.floor(shown))} years. Everyone pushes this photon, so each push is 7 months, not 570 years.` : "");
   say("f1", !shared.ready ? "" : shared.online > 1 ? `${nf(shared.online)} people here now` : "Just you here now");
   say("f2", known ? `${nf(Math.max(0, Math.round(((1 - Math.hypot(...head())) * SUN_KM) / 100) * 100))} km to the surface` : "");
   say("f3", known && own.pushes ? `Yours: ${nf(own.pushes)} of ${nf(shared.pushes)} pushes` : known ? `${nf(shared.pushes)} ${shared.pushes === 1 ? "push" : "pushes"} so far` : "");

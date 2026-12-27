@@ -42,8 +42,13 @@
   </section>
 
   <footer class="foot">
+    <div id="pick" hidden>
+      <p id="pick-t"></p>
+      <div class="row" id="pick-b"></div>
+    </div>
     <div class="play" id="p-play">
       <p id="eta" aria-live="polite"></p>
+      <div class="row" id="news" hidden><button class="solid" id="watch">Watch it leave</button><button class="ghost" id="skip"></button></div>
       <div class="go">
         <button id="bounce">Bounce</button>
         <button id="speed" hidden>Speed up time</button>
@@ -63,10 +68,11 @@
       <div class="row"><button class="ghost" id="real" aria-pressed="false">Ride in real time</button><button class="solid" id="land">Skip to Earth</button></div>
     </div>
     <div class="end" id="p-end" hidden>
-      <p class="big">It reached you.</p>
+      <p class="big" id="end-big">It reached you.</p>
       <p id="rare" hidden><strong id="rare-name"></strong> <span id="rare-odds"></span></p>
       <ul id="earned" hidden></ul>
       <p id="sum"></p>
+      <p id="where"></p>
       <div class="row"><button class="solid" id="again">Free the next photon</button><button class="ghost" id="copy">Copy my result</button></div>
     </div>
   </footer>
@@ -100,7 +106,7 @@
     <li>The lengths of time in the captions are approximate.</li>
   </ul>
   <h3>What we count</h3>
-  <p>We count totals, such as photons freed. Nothing identifies you.</p>
+  <p>We count totals, such as photons freed. If you free a shared photon, everyone sees which country that was in. We never know who you are.</p>
   </div>
   <footer><button form="dlg-f">Back to the Sun</button><button type="button" class="link" id="to-help">How do I play?</button></footer>
 </dialog>

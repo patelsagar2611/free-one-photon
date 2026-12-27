@@ -237,14 +237,22 @@ $("bounce").addEventListener("contextmenu", (e) => e.preventDefault());
 $("bounce").addEventListener("click", (e) => {
   if (e.detail === 0 && !hold) bounce();
 });
+/** They got to the button in focus by clicking or tapping, and not with the Tab key. :focus-visible can't tell once a key is down. */
+let byPointer = false;
+addEventListener("pointerdown", () => (byPointer = true), true);
+addEventListener("keydown", (e) => e.key === "Tab" && (byPointer = false), true);
 addEventListener("keydown", (e) => {
   if (e.code !== "Space" || document.querySelector("dialog[open]")) return;
   // A held key must never press a button that has only just appeared
   if (e.repeat) e.preventDefault();
   if ($("p-play").hidden || $("bounce").hidden) return;
   // Space still presses the other buttons and links when they have focus
-  const on = e.target as Element;
-  if (on !== $("bounce") && /^(BUTTON|A|INPUT)$/.test(on.tagName)) return;
+  // or not even that, if they were only clicked: after a click on Boost, space should push again
+  const on = e.target as HTMLElement;
+  if (on !== $("bounce") && /^(BUTTON|A|INPUT|SUMMARY)$/.test(on.tagName)) {
+    if (!byPointer) return;
+    on.blur();
+  }
   e.preventDefault();
   if (!e.repeat) down();
 });

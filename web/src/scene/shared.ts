@@ -2,15 +2,15 @@
 // A push moves it 30 times less than in solo, so the camera goes much closer while it moves, and
 // pulls back to the whole Sun when nothing happens.
 import * as T from "three";
-import { nameOf } from "@free-one-photon/shared/names";
+import { nameAt } from "@free-one-photon/shared/names";
 import { calm } from "../dom";
-import type { Point } from "../state";
+import { S, type Point } from "../state";
 import { head, shared } from "../together";
 import { aim, type Orbit } from "./camera";
 import { cam, quad, win } from "./gl";
 import { pin, rename } from "./labels";
 import { photon, place } from "./sprites";
-import { drawGlass, setMarks } from "./sun";
+import { beam, burst, drawGlass, leaveShared, setMarks } from "./sun";
 import { Trail } from "./trail";
 
 const MAX_PATH = 9000, MAX_OWN = 12_000;
@@ -22,10 +22,12 @@ const tipSoft = new Trail(1, 3, "#c3b0ff", "#c3b0ff", "#2a1040"), tipGold = new 
 const light = photon(120);
 mine.above(everyone);
 tipGold.above(everyone);
-over.add(everyone.m, mine.m, tipSoft.m, tipGold.m, light);
+// solo draws these too, so share them instead of making new ones
+const flash = burst.clone(), ray = beam.m.clone();
+over.add(everyone.m, mine.m, tipSoft.m, tipGold.m, flash, ray, light);
 
 /** How far the camera is, in Sun radii: the whole Sun, a boost, and a push. */
-const WHOLE = 3.9, RACING = 1.7, CLOSE = 0.42;
+const WHOLE = 3.9, GONE = 5.4, RACING = 1.7, CLOSE = 0.42;
 /** It stays close for this many seconds after the last move. */
 const LINGER = 7;
 let far = WHOLE;
@@ -47,7 +49,7 @@ const streaks = quad(
 /** Where the latest few came out, by name. */
 const NAMED = 3;
 const at = new T.Vector3(), target = new T.Vector3();
-let drawn = -1, named = 0;
+let drawn = -1, named = "";
 
 export function drawShared(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) {
   if (drawn !== shared.version) {
@@ -58,25 +60,27 @@ export function drawShared(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) 
     mine.pieces(shared.pieces);
     setMarks(shared.marks);
   }
-  if (shared.photon && named !== shared.photon) {
-    named = shared.photon;
-    rename("shared", nameOf(named).name);
-    for (let i = 0; i < Math.min(NAMED, named - 1); i++) rename(`gone${i}`, `${nameOf(named - 1 - i).name} got out here`);
+  const names = `${shared.name} ${shared.gone.map((g) => g.name)}`;
+  if (named !== names) {
+    named = names;
+    rename("shared", shared.name === null ? "The next photon" : nameAt(shared.name).name);
+    shared.gone.slice(0, NAMED).forEach((g, i) => rename(`gone${i}`, `${nameAt(g.name).name} got out here`));
   }
 
-  const p = head() as Point, last = shared.path[shared.path.length - 1], next = shared.queue[0];
+  const e = shared.out ? S.e : 0, exit = shared.path[shared.path.length - 1];
+  const p = e ? leaveShared(exit, e) : (head() as Point), last = shared.path[shared.path.length - 1], next = shared.queue[0];
   tipSoft.m.visible = !!next && !next.mine;
   tipGold.m.visible = !!next?.mine;
   (next?.mine ? tipGold : tipSoft).set(2, (i) => (i ? p : last));
 
-  const want = shared.out ? WHOLE * 0.8 : shared.boosting ? RACING : shared.still < LINGER ? CLOSE : WHOLE;
+  const want = shared.out ? GONE : shared.news ? WHOLE : shared.boosting ? RACING : shared.still < LINGER ? CLOSE : WHOLE;
   // in steps of the same size to the eye, so near and far feel alike. No gliding with reduced motion
-  const glide = calm ? 1 : 1 - Math.exp(-dt * (want < far ? 2 : 1.1));
+  const glide = calm ? 1 : 1 - Math.exp(-dt * (shared.out ? 2.4 : want < far ? 2 : 1.1));
   far *= (want / far) ** glide;
   at.lerp(target.set(...p), calm ? 1 : 1 - Math.exp(-dt * 5));
   // from far away, keep the Sun in the middle. Close up, the photon
   const near = 1 - Math.min(1, Math.max(0, (far - CLOSE) / (WHOLE - CLOSE)));
-  target.copy(at).multiplyScalar(0.25 + 0.75 * Math.min(1, near * 1.25));
+  target.copy(at).multiplyScalar(e ? 0.25 + 0.53 * Math.min(1, e / 1.8) : 0.25 + 0.75 * Math.min(1, near * 1.25));
 
   place(light, p);
   light.material.uniforms.uSize.value = 105 + 6 * Math.sin(t * 3) + 55 * rush;
@@ -94,7 +98,10 @@ export function drawShared(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) 
   // thin lines from far away, or the path becomes one blob
   everyone.px = tipSoft.px = 1.6 + 1.6 * near;
   mine.px = tipGold.px = 1.8 + 2 * near;
-  drawGlass(R, 1 - 0.62 * near);
+  flash.visible = !!e && burst.visible;
+  ray.visible = !!e && beam.m.visible;
+  everyone.alpha = mine.alpha = 1 - Math.min(1, Math.max(0, (e - 0.2) / 1.1));
+  drawGlass(R, 1 - 0.62 * near, exit, e);
   if (rush > 0.01) {
     target.set(...p).project(cam);
     streakU.uMid.value.set(target.x / 2 + 0.5, target.y / 2 + 0.5);
@@ -105,11 +112,11 @@ export function drawShared(R: T.WebGLRenderer, o: Orbit, t: number, dt: number) 
     R.render(streaks, cam);
   }
   R.render(over, cam);
-  if (shared.photon && far > 1.2) pin("shared", ...p);
-  if (far < 1.2 || Math.hypot(...p) > 0.4) pin("start", 0, 0, 0);
+  if (shared.photon && far > 1.2 && e < 2.8) pin("shared", ...p);
+  if (!e && (far < 1.2 || Math.hypot(...p) > 0.4)) pin("start", 0, 0, 0);
   // only on the side that faces us, and only when the whole Sun is in view
-  if (far > 2.6 && shared.photon === named)
-    shared.marks.slice(0, NAMED).forEach((m, i, all) => {
+  if (far > 2.6 && !e)
+    shared.marks.slice(0, Math.min(NAMED, shared.gone.length)).forEach((m, i, all) => {
       // two names in one place can't be read, so the newer one wins
       if (all.some((n, k) => k < i && Math.hypot(n[0] - m[0], n[1] - m[1], n[2] - m[2]) < 0.25)) return;
       if (target.set(...m).dot(cam.position) > 0.35 * cam.position.length()) pin(`gone${i}`, ...m);

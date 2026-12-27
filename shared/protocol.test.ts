@@ -6,12 +6,14 @@ describe("messages from a page", () => {
   it("reads the real ones", () => {
     expect(readPage('{"type":"join"}')).toEqual({ type: "join" });
     expect(readPage('{"type":"push","count":5}')).toEqual({ type: "push", count: 5, first: false });
+    expect(readPage('{"type":"name","pick":2}')).toEqual({ type: "name", pick: 2 });
+    expect(readPage('{"type":"replay","photon":7}')).toEqual({ type: "replay", photon: 7 });
     expect(readPage('{"type":"boost","badges":3,"first":true}')).toEqual({ type: "boost", badges: 3, first: true });
   });
 
   it("ignores everything else", () => {
     const bad = ["", "{", "null", "5", "[]", "{}", '{"type":"nope"}', '{"type":"push"}', '{"type":"push","count":0}', '{"type":"push","count":11}', '{"type":"push","count":1.5}', '{"type":"push","count":"5"}',
-      '{"type":"boost","badges":-1}', '{"type":"boost","badges":1e9}', '{"type":"test","depth":2}', `{"type":"join"}${" ".repeat(200)}`, new ArrayBuffer(8), undefined];
+      '{"type":"boost","badges":-1}', '{"type":"boost","badges":1e9}', '{"type":"test","depth":2}', '{"type":"name","pick":3}', '{"type":"replay","photon":0}', `{"type":"join"}${" ".repeat(200)}`, new ArrayBuffer(8), undefined];
     for (const b of bad) expect(readPage(b), String(b)).toBeNull();
   });
 });

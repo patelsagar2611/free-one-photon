@@ -26,7 +26,7 @@ export class PhotonRoom extends DurableObject<Env> {
   /* ---------- the shared photon ---------- */
   private live = new Live(this.ctx, this.env);
   fetch(request: Request) {
-    return this.live.connect(request.headers.get("cf-connecting-ip") ?? "");
+    return this.live.connect(request.headers.get("cf-connecting-ip") ?? "", request.headers.get("x-country") ?? "");
   }
   webSocketMessage(ws: WebSocket, text: string | ArrayBuffer) {
     this.live.message(ws, text);

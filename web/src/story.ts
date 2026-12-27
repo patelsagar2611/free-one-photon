@@ -10,9 +10,10 @@ import { S, history, remember, roundQueue, save, saved } from "./state";
 import { resetHead, startJoin } from "./scene/beside";
 import { keepView } from "./scene/camera";
 import { R } from "./scene/gl";
-import { board, boarding } from "./scene/ride";
+import { board, boarding, landAt } from "./scene/ride";
 import { resetSky } from "./scene/sky";
 import { clearPath, showMarks } from "./scene/sun";
+import { called, home, placeOf } from "./places";
 import { nextRound, round, run, story } from "./solo";
 import * as together from "./together";
 import { canShare, flash, look, nf, readout, roughly, say, share, up } from "./ui";
@@ -81,11 +82,19 @@ let speed = 1;
 let riding = 0;
 const SPEED_UP = 5;
 
+/** Where this one lands: with the shared photon, the country of whoever freed it. Otherwise, your own. */
+let place = home();
+const sharedTrip = () => together.trip.now;
+together.trip.ride = startRide;
+
 /** Goes straight on from the escape. The first picture of the ride is the last one of the escape. */
 function startRide() {
   const smooth = !calm && !!R;
   board(smooth);
   const from = smooth ? boarding() : { u: 0, speed: 1 };
+  place = sharedTrip() ? placeOf(sharedTrip()!.country) : home();
+  landAt(place);
+  document.body.dataset.trip = sharedTrip() ? "shared" : "";
   S.mode = "ride";
   S.u = from.u;
   S.p = (S.u / 0.995) * 0.85;
@@ -162,16 +171,37 @@ function summary() {
   return `${first} Your ${n} photons have taken from ${roughly(saved.fastest)} to ${roughly(saved.slowest)} years.`;
 }
 
+function whereWords() {
+  if (!place) return "";
+  return `It landed in ${called(place)}${sharedTrip() ? ", where it was freed" : ""}.`;
+}
+
+function sharedSum(t: together.Trip) {
+  const all = `${roughly(t.years)} years and ${nf(t.pushes)} ${t.pushes === 1 ? "push" : "pushes"} from ${nf(t.people)} ${t.people === 1 ? "person" : "people"}`;
+  const you = !t.yours ? "" : t.yours === t.pushes ? " Every push was yours." : ` You gave ${nf(t.yours)} of the pushes.`;
+  return `${t.mine ? `You freed ${t.name}, after` : `${t.name} got out after`} ${all}.${you}`;
+}
+
 function arrive(skipped = false) {
   if (S.mode !== "ride" || S.done) return;
   S.done = true;
-  count({ type: "ride", nth: saved.freed, how: skipped ? "skipped" : real ? "real" : "watched" });
+  // the counts are about solo photons
+  if (!sharedTrip()) count({ type: "ride", nth: saved.freed, how: skipped ? "skipped" : real ? "real" : "watched" });
   flash(() => {
     S.mode = "end";
     S.done = false;
-    say("sum", sum);
-    badge();
-    showEarned();
+    say("where", whereWords());
+    const t = sharedTrip();
+    if (t) {
+      say("end-big", `${t.name} reached Earth.`);
+      say("sum", sharedSum(t));
+    } else {
+      say("end-big", "It reached you.");
+      say("again", "Free the next photon");
+      say("sum", sum);
+      badge();
+      showEarned();
+    }
     resetSky();
     look();
     icon();
@@ -179,6 +209,7 @@ function arrive(skipped = false) {
 }
 
 $("again").onclick = () => {
+  if (sharedTrip()) return together.goOn();
   nextRound();
   S.joined = false;
   clearPath();
@@ -189,6 +220,11 @@ $("again").onclick = () => {
 };
 
 $("copy").onclick = () => {
+  const t = sharedTrip();
+  if (t) {
+    share($("copy"), `${t.mine ? "I freed" : t.yours ? "I helped free" : "I watched the escape of"} ${t.name}, a photon that everyone pushes out of the Sun together. It took ${roughly(t.years)} years.`);
+    return;
+  }
   count({ type: "share", what: "result" });
   share($("copy"), `I freed a photon from the Sun. It took ${roughly(round.years)} years. ${rareWords() || `The average is about ${nf(AVERAGE_YEARS)}.`}`);
 };

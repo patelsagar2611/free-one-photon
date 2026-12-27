@@ -7,6 +7,9 @@ import { moving, round } from "./solo";
 import { shared } from "./together";
 import { beat, chime, chord, climb, fall, furnace, home, ignite, layer, miss, settle, sounding, throat } from "./sound";
 
+/** The shared photon gets out in its own view, but it should sound the same. */
+const mode = (): Mode => (S.mode === "shared" && shared.out ? "escape" : S.mode);
+
 /** The rumble stops dead for this long, and then the chord comes. */
 const SILENCE = 0.45;
 /** Places on the way to Earth, as a share of the trip. */
@@ -34,22 +37,22 @@ let current = round;
 
 /** Call every frame, after the game has moved. */
 export function listen(dt: number) {
-  const changed = S.mode !== was;
-  if (changed && S.mode === "escape") rung = false;
+  const changed = mode() !== was;
+  if (changed && mode() === "escape") rung = false;
   // keep up with what happened while the sound was off, so it doesn't all play at once later
   const missed = near.misses.length > misses, fell = near.fallAge < fallen, passed = ORBITS.find(([at]) => u < at && S.u >= at);
   misses = near.misses.length;
   fallen = near.fallAge;
-  const arrived = changed && S.mode === "end" && was !== null;
-  was = S.mode;
+  const arrived = changed && mode() === "end" && was !== null;
+  was = mode();
   u = S.u;
   if (!sounding()) return;
 
-  if (S.mode === "intro") {
+  if (mode() === "intro") {
     layer("rumble", 0.9, 1.5);
     furnace(420);
     layer("hum", 0, 0.5);
-  } else if (S.mode === "round") {
+  } else if (mode() === "round") {
     const r = R ? near.r : Math.hypot(...round.pos), inside = R ? gas : 1 - r;
     // thick and close in the gas, thin and far away once you can see the Sun from outside
     layer("rumble", 0.15 + 0.4 * inside, 0.8);
@@ -82,7 +85,7 @@ export function listen(dt: number) {
     }
     if (fell) fall();
     else if (missed) miss();
-  } else if (S.mode === "escape") {
+  } else if (mode() === "escape") {
     layer("rumble", 0, 0.05);
     layer("hum", 0, 0.05);
     if (S.e >= SILENCE && !rung) {
@@ -90,7 +93,7 @@ export function listen(dt: number) {
       chord();
     }
     if (S.e > 1.4) layer("space", 0.8, 3);
-  } else if (S.mode === "shared") {
+  } else if (mode() === "shared") {
     const racing = shared.boosting, done = shared.boostDone;
     layer("rumble", racing ? 0.55 : 0.2, racing ? 0.4 : 1);
     furnace(racing ? 420 : 190);
@@ -106,20 +109,20 @@ export function listen(dt: number) {
       until = 0.24 - 0.1 * done;
     }
     raced = racing;
-  } else if (S.mode === "ride") {
+  } else if (mode() === "ride") {
     layer("rumble", 0, 0.3);
     layer("hum", 0, 0.3);
     layer("space", 1, 2);
     if (passed) chime(passed[1]);
   }
-  if (S.mode !== "round" && S.mode !== "shared") {
+  if (mode() !== "round" && mode() !== "shared") {
     push = 0;
     climb(0, 0, dt);
   }
-  if (S.mode === "end") {
+  if (mode() === "end") {
     layer("space", 0, 2);
     layer("wind", 0.8, 3);
     if (arrived) home();
   } else layer("wind", 0, 1.2);
-  if (S.mode === "intro" || S.mode === "round" || S.mode === "shared") layer("space", 0, 1);
+  if (mode() === "intro" || mode() === "round" || mode() === "shared") layer("space", 0, 1);
 }

@@ -200,3 +200,11 @@ body[data-mode=shared] #bounce::after{content:"7 months";display:block;font:600 
 #tests{position:fixed;left:12px;bottom:12px;z-index:3;font-size:13px;color:#fff4d9;background:#1c0a22cc;border-radius:12px;padding:6px 10px;max-width:210px}
 #tests button{font-size:13px;margin:3px 4px 0 0;padding:6px 10px;border-radius:12px;border:1px solid #fff4d9;background:none}
 @media(max-width:900px){#tests{bottom:auto;top:48%}}
+#pick{display:grid;gap:8px;justify-items:center;padding:12px 18px 16px;border-radius:22px;background:#1b0730e6;color:#fff4d9;pointer-events:auto;animation:earned .6s cubic-bezier(.2,1.6,.4,1) backwards;order:-1;max-width:100%}
+#pick .solid{background:#ffcc40;color:#2e0400;font:800 18px/1 "Anybody Variable","Arial Black",sans-serif}
+#pick .row{flex-wrap:nowrap}
+@media(max-width:640px){#pick .solid{font-size:15px;font-stretch:88%;padding:0 14px}#pick .row{gap:6px}#pick{padding:10px 12px 12px;font-size:15px}}
+/* An escape or a replay is showing: nothing to press */
+#p-play.quiet .go,#p-play.quiet #swap{display:none}
+body[data-trip=shared] :is(#rare,#earned,#flag-result){display:none!important}
+body[data-trip=shared] #end-big{white-space:normal;text-wrap:balance;max-width:none;font-size:clamp(28px,4.6vw,54px)}
