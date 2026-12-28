@@ -52,8 +52,11 @@ export type FromServer =
       /** Visits that have pushed this photon, ever. A browser compares it with what it was last time. */
       visits: number;
     }
-  /** mine: which of these points this page pushed, as [first, how many]. */
-  | { type: "moved"; photon: number; points: Vec[]; mine: [from: number, count: number][]; years: number; pushes: number; people: number; tank: number; visits: number }
+  /**
+   * mine: which of these points this page pushed, as [first, how many]. yours: how many of its pushes that was.
+   * With a crowd there are fewer points than pushes.
+   */
+  | { type: "moved"; photon: number; points: Vec[]; mine: [from: number, count: number][]; yours: number; years: number; pushes: number; people: number; tank: number; visits: number }
   /** Show it over this many seconds. Pushing waits until then. */
   | { type: "boost"; photon: number; points: Vec[]; mine: boolean; years: number; seconds: number }
   /**

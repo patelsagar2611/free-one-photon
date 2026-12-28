@@ -12,7 +12,7 @@ const seeded = (s: number) => () => {
 const HOUR = 3_600_000, DAY = 24 * HOUR, T0 = 1_798_000_000_000;
 const from = (pos: Vec, tank = 0): Shared => ({ ...newShared(1, T0, tank), pos });
 
-describe("the boost", () => {
+describe("the boost", { timeout: 30_000 }, () => {
   it("fills by 1,000 years an hour, and is full after a day", () => {
     const s = newShared(1, T0);
     expect(boostYears(s, T0)).toBe(0);

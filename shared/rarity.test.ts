@@ -12,7 +12,8 @@ function seeded(s: number) {
   };
 }
 
-describe("how rare a photon is", () => {
+// thousands of random walks, so give a slow computer time
+describe("how rare a photon is", { timeout: 30_000 }, () => {
   it("agrees with 6,000 photons that really walked", () => {
     const random = seeded(77), all: number[] = [];
     for (let i = 0; i < 6000; i++) {

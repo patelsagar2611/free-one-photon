@@ -14,6 +14,12 @@ const PUSHES_A_SECOND = 10, PUSHES_SAVED = 20;
 const MESSAGES_A_SECOND = 5, MESSAGES_SAVED = 30, TOO_MANY = 300;
 /** Moves are sent out together, at most this often. */
 const SEND_EVERY = 200;
+/** From this many people on, half a second is often enough. */
+const MANY = 400, SEND_SLOWER = 500;
+/** With more points than this at once, only the end of each person's pushes is sent. Nobody can see the difference in a crowd. */
+const CROWDED = 60;
+/** More than this at once, and new people are told that the shared photon is resting. */
+const ROOM = 800;
 const SAVE_EVERY = 5000;
 const MARKS = 200;
 /** Whole paths are kept for this many photons, to replay their escape. */
@@ -46,7 +52,11 @@ export class Live {
   private today = { day: 0, pushes: new Map<string, number>() };
 
   /** Moves waiting to be sent, and who made them. */
-  private waiting: { points: Vec[]; by: Map<WebSocket, [number, number][]> } = { points: [], by: new Map() };
+  private waiting: { points: Vec[]; by: WebSocket }[] = [];
+  /** Reading a card from its connection is slow, so keep them here while awake. */
+  private cards = new Map<WebSocket, Card>();
+  /** Everyone who has joined. Looking through all connections for each new one would be slow in a crowd. */
+  private joined: Set<WebSocket>;
   private crowd = false;
   private sentAt = 0;
   private sending = 0;
@@ -84,6 +94,7 @@ export class Live {
     }
     this.visits = sql.exec<{ n: number | null }>("SELECT SUM(visitors) AS n FROM news WHERE photon = ?", this.photon.number).one().n ?? 0;
     this.marks = sql.exec<{ x: number; y: number; z: number }>("SELECT x, y, z FROM escapes ORDER BY number DESC LIMIT ?", MARKS).toArray().map(({ x, y, z }) => round4([x, y, z]));
+    this.joined = new Set(ctx.getWebSockets().filter((ws) => this.card(ws)?.joined));
     // after a sleep, people may still be connected: scramble new addresses the same way as theirs
     this.key = this.card(ctx.getWebSockets()[0])?.key ?? crypto.randomUUID();
   }
@@ -92,7 +103,9 @@ export class Live {
   async connect(address: string, country: string) {
     const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${this.key} ${address}`));
     const who = String(new Uint32Array(bytes));
-    if (this.ctx.getWebSockets().filter((ws) => this.card(ws)?.who === who).length >= CONNECTIONS) return new Response(null, { status: 429 });
+    const all = this.ctx.getWebSockets();
+    if (all.length >= ROOM) return new Response(null, { status: 503 });
+    if (all.filter((ws) => this.card(ws)?.who === who).length >= CONNECTIONS) return new Response(null, { status: 429 });
     const { 0: page, 1: ws } = new WebSocketPair();
     this.ctx.acceptWebSocket(ws); // lets the object sleep while people only watch
     this.keep(ws, { key: this.key, visited: false, who, country: /^[A-Z]{2}$/.test(country) && country !== "XX" ? country : null, joined: false, pushedOn: 0 });
@@ -102,21 +115,29 @@ export class Live {
   leave(ws: WebSocket) {
     const card = this.card(ws);
     this.allowances.delete(ws);
-    this.waiting.by.delete(ws);
     if (this.choosing?.by === ws) this.settle();
-    if (card?.joined) {
-      this.keep(ws, { ...card, joined: false });
+    if (this.joined.delete(ws)) {
+      if (card) this.keep(ws, { ...card, joined: false });
       this.crowd = true;
       this.sendSoon();
     }
+    this.cards.delete(ws);
     try {
       ws.close();
     } catch {}
   }
 
-  private card = (ws?: WebSocket) => (ws ? (ws.deserializeAttachment() as Card | null) : null);
-  private keep = (ws: WebSocket, card: Card) => ws.serializeAttachment(card);
-  private here = () => this.ctx.getWebSockets().filter((ws) => ws.readyState === WebSocket.OPEN && this.card(ws)?.joined);
+  private card(ws?: WebSocket) {
+    if (!ws) return null;
+    let card = this.cards.get(ws) ?? null;
+    if (!card && (card = ws.deserializeAttachment() as Card | null)) this.cards.set(ws, card);
+    return card;
+  }
+  private keep(ws: WebSocket, card: Card) {
+    this.cards.set(ws, card);
+    ws.serializeAttachment(card);
+  }
+  private here = () => [...this.joined];
 
   /* ---------- what people do ---------- */
   message(ws: WebSocket, text: unknown) {
@@ -130,15 +151,16 @@ export class Live {
     if (!m || !card) return;
 
     if (m.type === "join") {
-      this.send(); // so nobody hears about a move twice
+      this.sendMoves(); // so nobody hears about a move twice
       if (!card.joined) {
         this.keep(ws, { ...card, joined: true });
+        this.joined.add(ws);
         this.crowd = true;
       }
       const { number, years, pos, furthest, pushes, path } = this.photon;
       this.tell(ws, {
         type: "hello", v: LIVE_VERSION, photon: number, name: this.choosing ? null : this.name(number), years, pos: round4(pos), furthest, path: packPath(path), marks: this.marks, gone: this.gone(),
-        pushes, people: this.people, online: this.here().length, tank: boostYears(this.photon, now), visits: this.visits,
+        pushes, people: this.people, online: this.joined.size, tank: boostYears(this.photon, now), visits: this.visits,
       });
       this.sendSoon();
       return;
@@ -163,10 +185,7 @@ export class Live {
       may.pushes -= points.length;
       this.today.pushes.set(card.who, (this.today.pushes.get(card.who) ?? 0) + points.length);
       this.meet(ws, card, m.first);
-      const mine = this.waiting.by.get(ws) ?? [];
-      mine.push([this.waiting.points.length, points.length]);
-      this.waiting.by.set(ws, mine);
-      this.waiting.points.push(...points);
+      this.waiting.push({ points, by: ws });
       this.saw(points);
       if (this.photon.out) this.escape(ws, now);
       else {
@@ -180,8 +199,9 @@ export class Live {
       this.saw(b.points);
       this.busyUntil = now + b.seconds * 1000;
       this.send();
-      const points = b.points.map(round4);
-      for (const one of this.here()) this.tell(one, { type: "boost", photon: this.photon.number, points, mine: one === ws, years: this.photon.years, seconds: b.seconds });
+      const text = (mine: boolean) => JSON.stringify({ type: "boost", photon: this.photon.number, points: b.points.map(round4), mine, years: this.photon.years, seconds: b.seconds } satisfies FromServer);
+      const theirs = text(false);
+      for (const one of this.here()) this.post(one, one === ws ? text(true) : theirs);
       if (this.photon.out) this.escape(ws, now);
       else this.save();
     } else if (this.env.TESTING === "yes") {
@@ -304,16 +324,17 @@ export class Live {
   }
 
   /* ---------- telling everyone ---------- */
-  private tell(ws: WebSocket, m: FromServer) {
+  private tell = (ws: WebSocket, m: FromServer) => this.post(ws, JSON.stringify(m));
+  private post(ws: WebSocket, text: string) {
     try {
-      ws.send(JSON.stringify(m));
+      ws.send(text);
     } catch {} // it has just closed, and leave() will hear about it
   }
 
   /** At once if it has been quiet, or together with whatever else happens in the next moment. */
   private sendSoon() {
     if (this.sending) return;
-    const wait = this.sentAt + SEND_EVERY - Date.now();
+    const wait = this.sentAt + (this.joined.size < MANY ? SEND_EVERY : SEND_SLOWER) - Date.now();
     if (wait <= 0) this.send();
     else this.sending = setTimeout(() => this.send(), wait) as unknown as number;
   }
@@ -322,15 +343,32 @@ export class Live {
     clearTimeout(this.sending);
     this.sending = 0;
     this.sentAt = Date.now();
-    const { points, by } = this.waiting, everyone = this.here();
-    if (points.length) {
-      this.waiting = { points: [], by: new Map() };
-      const { number, years, pushes, tank } = this.photon, short = points.map(round4);
-      for (const ws of everyone) this.tell(ws, { type: "moved", photon: number, points: short, mine: by.get(ws) ?? [], years, pushes, people: this.people, tank, visits: this.visits });
-    }
-    if (this.crowd) {
-      this.crowd = false;
-      for (const ws of everyone) this.tell(ws, { type: "online", count: everyone.length });
+    this.sendMoves();
+    if (!this.crowd) return;
+    // apart from the moves: when hundreds join at once, telling everyone about each of them is too much
+    this.crowd = false;
+    const text = JSON.stringify({ type: "online", count: this.joined.size } satisfies FromServer);
+    for (const ws of this.here()) this.post(ws, text);
+  }
+
+  private sendMoves() {
+    const { waiting } = this, everyone = this.here();
+    if (waiting.length) {
+      this.waiting = [];
+      const crowded = waiting.reduce((n, w) => n + w.points.length, 0) > CROWDED;
+      const points: Vec[] = [], by = new Map<WebSocket, { mine: [number, number][]; yours: number }>();
+      for (const w of waiting) {
+        const some = crowded ? w.points.slice(-1) : w.points, their = by.get(w.by) ?? { mine: [], yours: 0 };
+        their.mine.push([points.length, some.length]);
+        their.yours += w.points.length;
+        by.set(w.by, their);
+        points.push(...some.map(round4));
+      }
+      const { number, years, pushes, tank } = this.photon, nobody = { mine: [], yours: 0 };
+      const m: Omit<FromServer & { type: "moved" }, "mine" | "yours"> = { type: "moved", photon: number, points, years, pushes, people: this.people, tank, visits: this.visits };
+      // almost all of it is the same for everyone, so write that only once
+      const same = JSON.stringify(m).slice(0, -1);
+      for (const ws of everyone) this.post(ws, `${same},${JSON.stringify(by.get(ws) ?? nobody).slice(1)}`);
     }
   }
 

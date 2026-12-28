@@ -16,7 +16,7 @@ import { clearPath, showMarks } from "./scene/sun";
 import { called, home, placeOf } from "./places";
 import { nextRound, round, run, story } from "./solo";
 import * as together from "./together";
-import { canShare, flash, look, nf, readout, roughly, say, share, up } from "./ui";
+import { flash, look, nf, readout, roughly, say, share, up } from "./ui";
 
 /* ---------- opening ---------- */
 $("speed").onclick = () => {
@@ -195,6 +195,7 @@ function arrive(skipped = false) {
     S.done = false;
     say("where", whereWords());
     const t = sharedTrip();
+    $("home").hidden = !t;
     if (t) {
       say("end-big", `${t.name} reached Earth.`);
       say("sum", sharedSum(t));
@@ -237,7 +238,6 @@ $("copy").onclick = () => {
   count({ type: "share", what: "result" });
   share($("copy"), `I freed a photon from the Sun. It took ${roughly(round.years)} years. ${rareWords() || `The average is about ${nf(AVERAGE_YEARS)}.`}`);
 };
-if (canShare) say("copy", "Share my result");
 
 /** Moves the story on. dt is for the animations, and never jumps. elapsed is the real time that passed. */
 export function tick(dt: number, elapsed: number) {

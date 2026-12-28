@@ -204,7 +204,7 @@ body[data-mode=shared] #bounce::after{content:"7 months";display:block;font:600 
 #pick .row{flex-wrap:nowrap}
 @media(max-width:640px){#pick .solid{font-size:15px;font-stretch:88%;padding:0 14px}#pick .row{gap:6px}#pick{padding:10px 12px 12px;font-size:15px}}
 /* An escape or a replay is showing: nothing to press */
-#p-play.quiet .go,#p-play.quiet #more{display:none}
+#p-play.quiet .go{display:none}
 body[data-trip=shared] :is(#rare,#earned,#flag-result){display:none!important}
 body[data-trip=shared] #end-big{white-space:normal;text-wrap:balance;max-width:none;font-size:clamp(28px,4.6vw,54px)}
 #more .ghost{min-height:44px;font-size:15px}
@@ -224,3 +224,88 @@ body:not([data-mode=round]) #join-hint{display:none}
 #join-hint{display:flex;align-items:center;gap:6px;padding-right:4px;max-width:min(270px,70vw);pointer-events:auto;cursor:pointer}
 #side #join-x{flex:none;width:44px;height:44px;border:0;background:none;color:inherit}
 #side #join-x svg{width:18px;height:18px;stroke-width:3}
+
+/* Upright phones: with Together there too, the buttons at the side would reach up into the words, so start lower */
+@media(max-width:640px) and (orientation:portrait){
+body[data-mode=round] #side:has(#join:not([hidden])){bottom:max(124px,calc(52% - 137px))}
+/* the news goes above the photon, never over it, and grows upwards */
+.spot:has(#join){position:static}
+#join-hint{top:auto;bottom:162px;transform:none}
+}
+@media(max-width:640px) and (max-height:600px) and (orientation:portrait){
+body[data-mode=round] #side:has(#join:not([hidden])){bottom:124px;gap:8px}
+#side:has(#join:not([hidden])) :is(#flag-b,#join,#medal){width:46px;height:46px}
+#join-hint{bottom:166px}
+}
+/* The badges are on the screen already, and there is no room for the button too */
+@media(max-width:640px) and (max-height:700px){body[data-mode=end]:has(#earned:not([hidden])):not([data-trip=shared]) #side{display:none}}
+/* For the half minute of choosing a name, nothing else should be under the finger */
+body:has(#pick:not([hidden])) #side{visibility:hidden}
+
+/* ---------- A phone on its side ----------
+   Too low for everything on top of each other: words on the left, the Sun in the middle, buttons under the right thumb.
+   Upright phones and ordinary windows never match this, so nothing here can change them. Keep it last */
+@media(orientation:landscape) and (max-height:500px){
+.hud{grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(250px,40%);padding:8px max(12px,2vw) 10px;gap:6px 16px}
+.top{grid-column:1/-1;flex-wrap:nowrap}
+h1{font-size:17px}
+.tools .ghost{min-height:44px;padding:0 14px;font-size:14px}
+.read{grid-area:2/1;font-size:14px;line-height:1.35}
+.big{font-size:34px}
+.read .sub{font-size:15px;margin:2px 0 4px}
+.read #cmp{max-width:16.5rem}
+.facts{flex-direction:column;gap:1px;margin-top:5px}
+.foot{grid-area:2/2;align-self:end;justify-items:stretch;gap:6px;max-height:100%}
+.play{gap:6px;width:100%}
+#eta{min-height:0;font-size:14px;line-height:1.35}
+#eta.shout{font-size:18px}
+#bounce,#speed{min-height:56px;font-size:20px}
+#boost,.go:has(#boost:not([hidden])) #bounce{min-height:66px}
+#boost{width:50%}#boost b{font-size:16px;font-stretch:88%}#boost small{font-size:12px}
+#more .ghost{padding:0 12px;font-size:14px}
+/* the side buttons become a row under the top bar */
+#side{top:58px;bottom:auto;display:flex;gap:12px;align-items:start}
+#side button{width:46px;height:46px}
+.spot{position:static}
+.hint{top:23px;right:calc(100% + 8px);font-size:14px;padding:8px 12px}
+#join-hint{padding:0 2px 0 12px}
+/* no buttons to hold here, so use the whole width */
+body:is([data-mode=escape],[data-mode=ride],[data-mode=end]) .foot{grid-column:1/-1;justify-items:center}
+.story{gap:4px}.year{font-size:30px}
+#pick{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:8px 10px 8px 16px;font-size:14px;text-align:left}
+#pick .solid{min-height:44px;font-size:15px;font-stretch:88%;padding:0 13px}#pick .row{gap:7px}
+#p-play #pick,body[data-mode=shared] #pick{grid-template-columns:1fr}
+/* the end: what happened on the left, what to do next on the right */
+/* pushed down by an empty item, because then a tall result can still scroll up to its top */
+body[data-mode=end] .foot{align-self:stretch;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;pointer-events:auto}
+body[data-mode=end] .foot::before{content:"";flex:1 0 0px;order:-2}
+body[data-mode=end] .foot>*{flex:none}
+body[data-mode=ride] #pick{max-width:calc(100% - 128px)}
+body[data-mode=end] #pick{max-width:calc(100% - 68px);align-self:start}
+.end{grid-template-columns:minmax(0,1fr) auto;gap:5px 20px;width:100%;max-height:none;overflow:visible;padding:0 68px 0 0;align-items:center;justify-items:start;text-align:left}
+.end .big,body[data-trip=shared] #end-big{font-size:28px;white-space:normal}
+.end p{font-size:14px;line-height:1.35}
+.end>*{grid-column:1}
+.end>.row,#invite{grid-column:2;justify-self:stretch}
+.end>.row{grid-row:1/span 5;flex-direction:column;align-self:start}
+.end .solid,.end .ghost{min-height:44px;padding:0 18px;font-size:15px}
+#invite{grid-row:6/span 4;grid-template-columns:1fr;gap:6px;padding:8px 12px 10px;max-width:250px;text-align:center;align-self:start}
+#invite p{font-size:13px}
+#rare{padding:5px 14px}#rare strong{font-size:16px}
+#earned{padding:6px 12px;gap:12px}#earned .medal{width:52px}#earned li{font-size:13px}#earned .ghost{display:none}
+dialog{max-height:calc(100% - 16px)}
+dialog header{padding:6px 10px 6px 20px}dialog h2{font-size:21px}dialog .scroll{padding:2px 20px 10px}dialog footer{padding:6px 20px}
+}
+/* the smallest phones, with the browser's own bars */
+@media(orientation:landscape) and (max-height:300px){
+.foot,.play{gap:4px}
+#boost,.go:has(#boost:not([hidden])) #bounce{min-height:56px}
+#bounce,#speed{min-height:50px}
+#eta{font-size:13px;line-height:1.25}
+#more .ghost{min-height:40px}
+.hud{padding-bottom:6px}
+#side{top:54px}
+#side button{width:40px;height:40px}
+.hint{top:20px}
+#pick{padding:6px 8px 6px 12px;gap:10px;font-size:13px}#pick .solid{padding:0 12px;font-size:15px}
+}

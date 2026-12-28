@@ -233,7 +233,7 @@ function hear(m: FromServer) {
     const mine = new Set<number>();
     for (const [from, n] of m.mine) for (let i = from; i < from + n; i++) mine.add(i);
     m.points.forEach((p, i) => shared.queue.push({ p, mine: mine.has(i) }));
-    own.pushes += mine.size;
+    own.pushes += m.yours;
     shared.years = m.years;
     shared.pushes = m.pushes;
     visits = m.visits;
@@ -274,6 +274,7 @@ function getOut() {
   // it's on its way to Earth now, and the button must be let go
   waiting = 0;
   up();
+  note("", 0);
 }
 
 /* ---------- for someone who was away ---------- */
@@ -448,6 +449,9 @@ export function leave() {
   trip.now = null;
   shared.news = false;
   showMarks();
+  // words() doesn't run any more, so put the buttons back here
+  $("p-play").classList.remove("quiet");
+  $("news").hidden = true;
   history.replaceState(null, "", location.pathname);
   trip.solo();
   S.mode = saved.seen ? "round" : "intro";
@@ -509,6 +513,9 @@ function words() {
   const known = shared.photon > 0, { name, language } = title(), t = trip.now;
   $("news").hidden = !shared.news;
   $("p-play").classList.toggle("quiet", !!t);
+  // with news of an old photon there is nobody to call, but they can still go to their own
+  $("more").hidden = !!t && !shared.news;
+  $("call").hidden = !!t;
   if (t && shared.out) {
     // nothing to read now but the moment itself
     say("dist", t.name);
@@ -534,7 +541,7 @@ function words() {
 others.shared = { push, words };
 
 /* ---------- the way in ---------- */
-$("swap").onclick = leave;
+$("swap").onclick = $("home").onclick = leave;
 $("join").onclick = () => enter("side");
 $("invite-b").onclick = () => enter("end");
 $("call").onclick = () => {

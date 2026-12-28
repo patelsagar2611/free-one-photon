@@ -310,23 +310,41 @@ for (const d of document.querySelectorAll("dialog"))
     if (e.target === d && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close();
   });
 
-/** Only phones and tablets, and only on a secure (https) address. */
-export const canShare = "share" in navigator && matchMedia("(pointer:coarse)").matches;
-
-/** Phones open their own share menu. Everything else copies, and says so on the button. */
+/**
+ * Opens the share menu of the phone or computer. Where there is none, such as Firefox on a computer, it copies
+ * instead, and says so on the button.
+ */
 export async function share(button: HTMLElement, text: string, together = false) {
-  const url = location.origin + location.pathname + (together ? "?shared=1" : ""), was = button.textContent;
-  if (canShare) {
+  const url = location.origin + location.pathname + (together ? "?shared=1" : "");
+  // not there at all on an address without https
+  if ("share" in navigator) {
     try {
-      await navigator.share({ text, url });
-    } catch {}
-    return;
+      return await navigator.share({ text, url });
+    } catch (e) {
+      // they closed the menu. Anything else means it didn't work, so copy
+      if ((e as Error).name === "AbortError") return;
+    }
   }
+  const was = (button.dataset.was ??= button.textContent!);
+  button.textContent = (await copied(`${text} ${url}`)) ? "Copied, now paste it" : "Couldn't share";
+  setTimeout(() => (button.textContent = was), 2500);
+}
+
+async function copied(text: string) {
   try {
-    await navigator.clipboard.writeText(`${text} ${url}`);
-    button.textContent = "Copied";
-  } catch {
-    button.textContent = "Couldn't copy";
-  }
-  setTimeout(() => (button.textContent = was), 1800);
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {}
+  // the old way, which also works without https
+  const box = document.createElement("textarea"), focused = document.activeElement as HTMLElement | null;
+  box.value = text;
+  box.readOnly = true; // or a phone opens its keyboard
+  box.style.cssText = "position:fixed;top:0;opacity:0";
+  (document.querySelector("dialog[open]") ?? document.body).append(box);
+  box.select();
+  box.setSelectionRange(0, text.length);
+  const ok = document.execCommand("copy");
+  box.remove();
+  focused?.focus({ preventScroll: true });
+  return ok;
 }
