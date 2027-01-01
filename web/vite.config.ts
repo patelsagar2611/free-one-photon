@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   // Makes every link relative, so the page works at whatever address GitHub Pages
-  // gives it: /FreeOnePhoton/ now, or /free-one-photon/ if the repo is renamed.
+  // gives it, in a folder or not.
   base: "./",
 
   // Leave this off. The minifier merges "font-stretch: 115%" into "font: ...", which

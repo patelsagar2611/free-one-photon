@@ -11,6 +11,7 @@
   // Logs would hold visitors' addresses, so keep none
   "observability": { "enabled": false },
   "vars": {
-    "ALLOWED_ORIGINS": "https://patelsagar2611.github.io"
+    // The second is the old address. It can go once the page has moved
+    "ALLOWED_ORIGINS": "https://freeonephoton.github.io,https://patelsagar2611.github.io"
   }
 }
