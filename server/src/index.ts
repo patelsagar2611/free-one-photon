@@ -24,7 +24,7 @@ export default {
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
     const address = request.headers.get("cf-connecting-ip") ?? "";
-    const room = () => env.PHOTON.get(env.PHOTON.idFromName("world"));
+    const room = () => env.PHOTON.get(env.PHOTON.idFromName("world-2"));
 
     // This stops other websites. It can't stop a script, so nothing a page says is trusted
     const ours = env.TESTING === "yes" || env.ALLOWED_ORIGINS.split(",").includes(request.headers.get("origin") ?? "");

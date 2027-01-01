@@ -16,7 +16,7 @@ const SUN_KM = 695_700;
 
 /* ---------- what this browser remembers ---------- */
 /** Change the number to make every browser forget, when the shared photon starts from zero. */
-const KEY = "photon-shared-1";
+const KEY = "photon-shared-2";
 /** Your own part of the path, in pieces. More than a month of pushing every day. */
 const MOST_POINTS = 40_000;
 
